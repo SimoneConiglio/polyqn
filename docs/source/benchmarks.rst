@@ -16,9 +16,13 @@ The convergence test, for a tolerance :math:`\tau`, is
 
 .. math::
 
-   \text{violation}(x) \le 10^{-8} \quad\text{and}\quad f(x) \le f_L + \tau\,(f(x_s) - f_L),
+   \text{violation}_{\rm rel}(x) \le 10^{-8} \quad\text{and}\quad f(x) \le f_L + \tau\,(f(x_s) - f_L),
 
-where :math:`f_L` is the best feasible value found by any solver (or the known optimum).
+where :math:`f_L` is the best feasible value found by any solver (or the known optimum). The violation is
+relative and scale invariant: each row residual is divided by
+:math:`\max(1, |b_i|, \sum_j |a_{ij} x_j|)`, and each bound violation by :math:`\max(1, |\text{bound}|)`.
+An absolute measure would let a solver gain on :math:`f` by violating constraints slightly (HS44), or count
+round-off as infeasibility when GEMSEO normalises the design space and the rows have large coefficients.
 
 Solvers:
 

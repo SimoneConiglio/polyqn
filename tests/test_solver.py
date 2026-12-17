@@ -125,3 +125,16 @@ def test_linear_constraints_helper():
 
 def test_version():
     assert polyqn.__version__
+
+
+def test_redundant_equalities_are_exact():
+    # three equalities of rank two, badly scaled
+    Ae = 1200.0 * np.array([[1.0, 1.0, 0.0, 0.0], [0.0, 1.0, 1.0, 0.0], [1.0, 2.0, 1.0, 0.0]])
+    be = Ae @ np.array([1.0, 2.0, 3.0, 4.0])
+
+    def f(x):
+        return np.sum((x - 10.0) ** 2), 2 * (x - 10.0)
+
+    r = minimize(f, np.zeros(4), jac=True, A_eq=Ae, b_eq=be, bounds=[(0, 100)] * 4)
+    assert r.success
+    assert np.max(np.abs(Ae @ r.x - be)) <= 1e-9

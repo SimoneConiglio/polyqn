@@ -2,7 +2,8 @@
 
 Convergence test (Moré & Wild, 2009), for a tolerance tau:
 
-    x is feasible (violation <= feas_tol, default 1e-8) and f(x) <= f_L + tau (f(x_s) - f_L),
+    x is feasible (relative violation <= feas_tol, default 1e-8; each row residual divided by
+    max(1, |b_i|, sum_j |a_ij x_j|)) and f(x) <= f_L + tau (f(x_s) - f_L),
 
 where x_s is the common feasible start and f_L is the smallest feasible value found by any
 solver on the problem (or the known optimum, when it is lower).

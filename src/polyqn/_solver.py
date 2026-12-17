@@ -8,7 +8,7 @@ from dataclasses import dataclass, field
 
 import numpy as np
 import scipy.sparse as sp
-from scipy.sparse.linalg import splu
+from scipy.sparse.linalg import lsqr, splu
 from scipy.optimize import OptimizeResult
 
 from polyqn._dual import solve_dual
@@ -114,17 +114,54 @@ class LinearConstraints:
         if self.C.shape[0] == self.n_ineq:
             return None
         Ae = self.C[self.n_ineq :]
+        rows = np.arange(Ae.shape[0])
+        if Ae.shape[0] * Ae.shape[1] <= 4_000_000:  # drop redundant equalities (pivoted QR of A_eq^T)
+            from scipy.linalg import qr
+
+            _, R, piv = qr(Ae.toarray().T, mode="economic", pivoting=True)
+            diag = np.abs(np.diag(R))
+            rank = int(np.sum(diag > 1e-10 * max(diag.max(initial=0.0), 1e-300)))
+            rows = np.sort(piv[:rank])
+        Ae = Ae[rows]
+        self._eq_rows = rows
         G = (Ae @ Ae.T).tocsc()
-        G = G + 1e-13 * max(abs(G).max(), 1.0) * sp.identity(G.shape[0], format="csc")
+        G = G + 1e-14 * max(abs(G).max(), 1.0) * sp.identity(G.shape[0], format="csc")
         lu = splu(G)
         AeT = Ae.T.tocsr()
 
         def proj(d, r):
-            for _ in range(2):  # one step of iterative refinement
+            r = r[rows]
+            for _ in range(3):  # with iterative refinement
                 d = d - AeT @ lu.solve(Ae @ d - r)
             return d
 
         return proj
+
+    def polish(self, x: np.ndarray, tol: float) -> np.ndarray:
+        """Clip ``x`` to the bounds and restore the equalities on the variables strictly inside them.
+
+        Clipping is exact for the bounds but moves the equality residuals by up to
+        ``|A_eq| * |clip|``. A minimum-norm correction on the free variables removes it.
+        """
+        x = np.clip(x, self.lb, self.ub)
+        if self.C.shape[0] == self.n_ineq:
+            return x
+        if not hasattr(self, "_eq_rows"):
+            self.equality_projector()
+        Ae = self.C[self.n_ineq :][self._eq_rows]
+        be = self.rhs[self.n_ineq :][self._eq_rows]
+        for _ in range(3):
+            r = be - Ae @ x
+            if np.max(np.abs(r), initial=0.0) <= tol:
+                break
+            margin = np.minimum(x - self.lb, self.ub - x)
+            free = margin > 1e3 * np.max(np.abs(r))
+            AF = Ae[:, free]
+            dx = lsqr(AF, r, atol=1e-15, btol=1e-15, iter_lim=10 * AF.shape[0] + 100)[0]  # minimum norm
+            x = x.copy()
+            x[free] += dx
+            x = np.clip(x, self.lb, self.ub)
+        return x
 
     def violation(self, x: np.ndarray) -> float:
         """Return the maximum constraint violation at ``x`` (0 if feasible)."""
@@ -258,7 +295,10 @@ def minimize(
     eq_proj = cons.equality_projector()
     max_iter = max_iter or max_eval
 
+    lb, ub = cons.lb, cons.ub
     x, viol = project(cons, x0, tol=feas_tol)
+    x = cons.polish(x, 0.1 * feas_tol)  # bounds hold exactly, equalities to round-off
+    viol = cons.violation(x)
     if viol > max(1e-6, 100 * feas_tol):
         return OptimizeResult(x=x, fun=np.nan, status=3, message=STATUS_MESSAGES[3], success=False,
                               nfev=0, nit=0, maxcv=viol, history=[])
@@ -306,7 +346,7 @@ def minimize(
         alpha = amax
         accepted = False
         while nfev < max_eval:
-            xn = x + alpha * d
+            xn = cons.polish(x + alpha * d, 0.1 * feas_tol)  # bounds exact, equalities to round-off
             fn, gn = evaluate(xn)
             if np.isfinite(fn) and fn <= f + 1e-4 * alpha * slope + 1e-15 * abs(f):
                 accepted = True

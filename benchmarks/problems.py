@@ -43,12 +43,30 @@ class Problem:
     def m(self) -> int:
         return (0 if self.A_ub is None else self.A_ub.shape[0]) + (0 if self.A_eq is None else self.A_eq.shape[0])
 
-    def violation(self, x: np.ndarray) -> float:
-        v = max(np.max(self.lb - x, initial=0.0), np.max(x - self.ub, initial=0.0))
+    def violation(self, x: np.ndarray, relative: bool = True) -> float:
+        """Maximum constraint violation.
+
+        With ``relative=True`` each row residual is divided by ``max(1, |b_i|, sum_j |a_ij x_j|)``
+        (bounds by ``max(1, |bound|)``), which makes the measure invariant to the scaling of the rows.
+        """
+        x = np.asarray(x, dtype=float)
+
+        def rows(A, b, r):
+            if not relative:
+                return r
+            scale = np.maximum(np.maximum(1.0, np.abs(b)), abs(A) @ np.abs(x))
+            return r / scale
+
+        v = 0.0
+        lo, hi = self.lb - x, x - self.ub
+        if relative:
+            lo = lo / np.maximum(1.0, np.abs(np.where(np.isfinite(self.lb), self.lb, 0.0)))
+            hi = hi / np.maximum(1.0, np.abs(np.where(np.isfinite(self.ub), self.ub, 0.0)))
+        v = max(np.max(lo, initial=0.0), np.max(hi, initial=0.0))
         if self.A_ub is not None:
-            v = max(v, np.max(self.A_ub @ x - self.b_ub, initial=0.0))
+            v = max(v, np.max(rows(self.A_ub, self.b_ub, self.A_ub @ x - self.b_ub), initial=0.0))
         if self.A_eq is not None:
-            v = max(v, np.max(np.abs(self.A_eq @ x - self.b_eq), initial=0.0))
+            v = max(v, np.max(rows(self.A_eq, self.b_eq, np.abs(self.A_eq @ x - self.b_eq)), initial=0.0))
         return float(v)
 
 

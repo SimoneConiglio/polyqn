@@ -67,7 +67,7 @@ def gemseo_problem(p: Problem, x_start: np.ndarray, log: list, dense: bool):
             f, g = p.fg(x)
             cache.clear()
             cache[key] = (f, g)
-            log.append((float(f), p.violation(x), time.perf_counter() - t0[0]))
+            log.append((float(f), p.violation(x), time.perf_counter() - t0[0], p.violation(x, relative=False)))
         return cache[key]
 
     pb.objective = MDOFunction(lambda x: value_and_grad(x)[0], "f", jac=lambda x: value_and_grad(x)[1])
@@ -136,7 +136,7 @@ def run_one(p: Problem, solver: str, x_start, max_iter: int, max_time: float) ->
             st = log_path + ".status"
             status = open(st).read() if os.path.exists(st) else f"crashed (exit code {proc.exitcode})"
     return {"f": [e[0] for e in log], "viol": [e[1] for e in log], "t": [e[2] for e in log],
-            "status": status, "wall": wall}
+            "viol_abs": [e[3] for e in log], "status": status, "wall": wall}
 
 
 def problems_for(args):
@@ -189,6 +189,7 @@ def main(argv=None):
         x_start = feasible_start(p)
         entry["f_start"] = float(p.fg(x_start)[0])
         entry["viol_start"] = p.violation(x_start)
+        entry["violation_measure"] = "relative"
         entry["fstar"] = p.fstar
         max_iter = min(args.max_iter, args.budget * (p.n + 1))
         line = [f"{p.name:10s} n={p.n:5d} m={p.m:5d}"]
