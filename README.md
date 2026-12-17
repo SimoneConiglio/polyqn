@@ -79,3 +79,9 @@ On the 121 scored CUTEst problems with n ≤ 200, with relative feasibility 1e-8
 
 NLOPT_MMA does not accept equality constraints. The profiles and the list of problems where PolyQN
 fails are in the documentation (benchmarks chapter).
+
+## License
+
+PolyQN is distributed under the GNU Lesser General Public License v3.0, the same license as GEMSEO
+(see `LICENSE.txt`). The LGPL v3 adds permissions to the GNU GPL v3, whose text is in
+`LICENSES/GPL-3.0.txt`.

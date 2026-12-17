@@ -1,5 +1,5 @@
 [build-system]
-requires = ["setuptools>=68", "wheel"]
+requires = ["setuptools>=77", "wheel"]
 build-backend = "setuptools.build_meta"
 
 [project]
@@ -9,6 +9,8 @@ description = "Feasible limited-memory quasi-Newton optimisation under (sparse) 
 readme = "README.md"
 requires-python = ">=3.10"
 authors = [{ name = "Simone Coniglio" }]
+license = "LGPL-3.0-only"
+license-files = ["LICENSE.txt", "LICENSES/*"]
 dependencies = ["numpy>=1.24", "scipy>=1.10"]
 classifiers = [
     "Programming Language :: Python :: 3",

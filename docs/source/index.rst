@@ -31,3 +31,10 @@ bounds:
    benchmarks
    api
    references
+
+License
+-------
+
+PolyQN is distributed under the GNU Lesser General Public License v3.0, the same license as GEMSEO.
+The LGPL v3 adds permissions to the GNU GPL v3. Both texts are in the repository
+(``LICENSE.txt`` and ``LICENSES/GPL-3.0.txt``).
