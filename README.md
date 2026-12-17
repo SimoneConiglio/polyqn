@@ -1,5 +1,7 @@
 # polyqn
 
+Documentation: https://simoneconiglio.github.io/polyqn/
+
 **Feasible limited-memory quasi-Newton optimisation under (sparse) linear constraints, with a GEMSEO plugin.**
 
 ```

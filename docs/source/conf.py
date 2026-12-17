@@ -24,5 +24,6 @@ intersphinx_mapping = {
     "scipy": ("https://docs.scipy.org/doc/scipy/", None),
 }
 html_theme = "furo"
+html_baseurl = "https://simoneconiglio.github.io/polyqn/"
 html_static_path = ["_static"]
 html_title = "polyqn"
