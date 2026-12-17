@@ -224,14 +224,17 @@ def minimize(
     A_eq=None,
     b_eq=None,
     bounds=None,
+    constraints=(),
     memory: int = 10,
-    tol: float = 1e-9,
+    tol: float = 1e-12,
     feas_tol: float = 1e-10,
     max_eval: int = 1000,
     max_iter: int | None = None,
     initial_step: float = 1.0,
     dual_memory: int = 5,
     dual_rtol: float = 1e-2,
+    cons_tol: float = 1e-8,
+    penalty: float | None = None,
     callback: Callable | None = None,
 ) -> OptimizeResult:
     r"""Minimise a smooth function subject to linear constraints, with feasible iterates.
@@ -262,6 +265,11 @@ def minimize(
         b_eq: The right-hand side of the equality constraints.
         bounds: The bounds, as a sequence of ``(lower, upper)`` pairs (``None`` for no bound) or a
             :class:`scipy.optimize.Bounds`.
+        constraints: Nonlinear constraints, as :class:`scipy.optimize.NonlinearConstraint` objects
+            (``lb <= fun(x) <= ub``) with a callable ``jac`` returning a dense or sparse Jacobian.
+            With nonlinear constraints the method becomes an elastic SQP
+            (see :mod:`polyqn._sqp`): the linear constraints still hold at every iterate, the
+            nonlinear ones at convergence.
         memory: The number of BFGS pairs.
         tol: The tolerance on the model decrement :math:`-g^\top d` relative to :math:`1 + |f|`.
         feas_tol: The tolerated constraint violation.
@@ -270,6 +278,8 @@ def minimize(
         initial_step: The length of the first step along the projected gradient direction.
         dual_memory: The number of quasi-Newton pairs in the dual solver.
         dual_rtol: The relative accuracy of the dual solve far from the solution.
+        cons_tol: The tolerated violation of the nonlinear constraints at convergence.
+        penalty: The initial weight of the exact penalty (default: from the gradients at ``x0``).
         callback: Called as ``callback(x, f)`` after each iteration; returning ``True`` stops.
 
     Returns:
@@ -290,6 +300,22 @@ def minimize(
             return fun(x), jac(x)
 
     cons = LinearConstraints(n, A_ub, b_ub, A_eq, b_eq, bounds)
+    if isinstance(constraints, dict) or hasattr(constraints, "fun"):
+        constraints = [constraints]
+    constraints = list(constraints or ())
+    if constraints:
+        from polyqn._sqp import minimize_nl
+
+        if jac is True:
+            f_only, g_only = (lambda x: fg(x)[0]), (lambda x: fg(x)[1])
+        else:
+            f_only, g_only = fun, jac
+        return minimize_nl(
+            f_only, g_only, x0, cons, constraints, memory=memory, tol=tol, feas_tol=feas_tol,
+            cons_tol=cons_tol, max_eval=max_eval, max_iter=max_iter, initial_step=initial_step,
+            dual_memory=dual_memory, dual_rtol=dual_rtol, penalty=penalty, callback=callback,
+            project=project,
+        )
     C, CT, rhs, n_ineq = cons.C, cons.CT, cons.rhs, cons.n_ineq
     C_in = C[:n_ineq]
     eq_proj = cons.equality_projector()
@@ -332,8 +358,12 @@ def minimize(
             s_in = np.maximum(s[:n_ineq], 0.0)
             viol = Cd > s_in + feas_tol
             amax = 1.0 if not viol.any() else min(1.0, float(np.min((s_in[viol] + feas_tol) / Cd[viol])))
-            if amax >= 0.9 or pg_tol <= feas_tol * 1.0001:
+            looks_converged = -float(g @ d) <= tol * (1.0 + abs(f))
+            if (amax >= 0.9 and not looks_converged) or pg_tol <= feas_tol * 1.0001:
                 break
+            if looks_converged:  # confirm convergence with an accurate dual solution
+                pg_tol = feas_tol
+                continue
             pg_tol = max(feas_tol, 1e-3 * pg_tol)  # the dual error cuts the step: solve more accurately
         slope = float(g @ d)
         dec = -slope

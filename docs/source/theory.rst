@@ -114,11 +114,77 @@ Two properties follow:
 
 The starting point is projected onto :math:`P` by the same dual, with :math:`g = 0` and :math:`B = I`.
 
+Nonlinear constraints
+---------------------
+
+Structural problems rarely have linear constraints alone: stresses, displacements and buckling
+loads add nonlinear ones, often one per element (local) next to a few global ones. ``polyqn`` keeps
+the linear constraints exact and treats the nonlinear ones, :math:`c_I(x) \le 0` and
+:math:`c_E(x) = 0`, with an elastic SQP inside the same machinery.
+
+**Subproblem.** At :math:`x_k`, with :math:`J_k` the Jacobian of the nonlinear constraints,
+
+.. math::
+
+   \min_d\ g^\top d + \tfrac12 d^\top B d
+   + \mu \sum_{i\in I} [c_i + J_{k,i} d]_+ + \mu \sum_{i\in E} |c_i + J_{k,i} d|
+   \quad\text{s.t. the linear constraints on } d .
+
+The :math:`\ell_1` (elastic) terms make the subproblem feasible even when the linearisation is
+inconsistent, for instance when it conflicts with a bound. Its dual is the dual of the linear case with
+the nonlinear rows stacked under the linear ones, and with their multipliers in boxes:
+
+.. math::
+
+   0 \le w_i \le \mu \quad (i \in I), \qquad -\mu \le w_i \le \mu \quad (i \in E).
+
+The dual still has bound constraints only. The projected quasi-Newton method needs one change:
+it projects onto a box instead of the non-negative orthant. Every nonlinear row is one more dual
+variable, so thousands of local constraints cost sparse products, not a dense factorisation. When the
+dual is small (at most 1 500 rows), its matrix :math:`C H C^\top` is formed and a projected Newton
+method solves it in a few iterations, whatever its conditioning.
+
+**Cap.** :math:`\mu` is raised (×10) while a multiplier sits at its cap with its linearised row still
+violated. It is not raised when a larger cap no longer reduces the linearised violation: the
+linearisation is then inconsistent, and the elastic step minimises its violation.
+
+**Line search.** The step is accepted on the exact penalty
+
+.. math::
+
+   \phi(x) = f(x) + \sum_i \rho_i\, v_i(x), \qquad v_i = [c_i]_+ \ (i\in I),\quad |c_i| \ (i\in E),
+
+along the segment allowed by the linear constraints. The weights follow the multipliers by Powell's rule
+:math:`\rho_i \leftarrow \max(|w_i|, (\rho_i + |w_i|)/2)`, as in SLSQP. A single large weight, such as
+the cap, makes the line search reject full steps along curved constraints, and the iterates then creep
+along them: on HS71 it cost 191 evaluations instead of 18. A second-order correction (the subproblem
+again, with the linearisation shifted by :math:`c(x+d) - c - J d`) is tried when the full step is
+rejected, against the Maratos effect.
+
+**Hessian.** :math:`B` is the compact L-BFGS matrix built from
+:math:`y = \nabla_x L(x_{k+1}, w) - \nabla_x L(x_k, w)`, with the multipliers :math:`w` of the
+subproblem and Powell's damping. Linear constraints do not contribute to :math:`y`.
+
+**Evaluations.** :math:`f` and :math:`c` are evaluated at every trial point; :math:`\nabla f` and
+:math:`J` only at accepted points.
+
+**What holds when.**
+
+- Linear constraints and bounds: at every evaluated design, as in the linear case.
+- Nonlinear constraints: at convergence, to ``cons_tol`` (default :math:`10^{-8}`). Intermediate
+  designs may violate them.
+
+The stopping test asks for the model decrement below ``tol`` (relative to :math:`1+|f|`) and the
+nonlinear violation below ``cons_tol``. Any convergence is confirmed by an accurate dual solve. If the
+violation cannot be reduced any more (a stationary point of the violation), the status is 6.
+
 Limitations
 -----------
 
-- Only linear constraints: nonlinear constraints need a different method, such as SQP or an augmented
-  Lagrangian.
+- Nonlinear constraints hold at convergence only, not at every iterate (unlike the linear ones).
+- The Jacobian of the nonlinear constraints is stored as given. A dense Jacobian of :math:`m` local
+  constraints costs :math:`8mn` bytes, which is the price of not aggregating them; sparse Jacobians
+  stay sparse.
 - Like any quasi-Newton method, it finds local solutions of nonconvex problems.
 - The dual of a strongly degenerate subproblem (many redundant active constraints) can need many
   iterations, which costs time but not evaluations.

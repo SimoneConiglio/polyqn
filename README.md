@@ -2,14 +2,17 @@
 
 Documentation: https://simoneconiglio.github.io/polyqn/
 
-**Feasible limited-memory quasi-Newton optimisation under (sparse) linear constraints, with a GEMSEO plugin.**
+**Limited-memory quasi-Newton optimisation with exact (sparse) linear constraints and nonlinear ones, with a GEMSEO plugin.**
 
 ```
-min f(x)   s.t.   A_ub x <= b_ub,   A_eq x = b_eq,   lb <= x <= ub
+min f(x)   s.t.   A_ub x <= b_ub,   A_eq x = b_eq,   lb <= x <= ub,   c_I(x) <= 0,   c_E(x) = 0
 ```
 
-- **Feasible iterates.** Every evaluated design satisfies the constraints (to `feas_tol`, 1e-10 by
-  default). An infeasible start point is projected first.
+- **Feasible iterates for the linear constraints.** Every evaluated design satisfies the linear
+  constraints and bounds (to `feas_tol`, 1e-10 by default). An infeasible start point is projected first.
+- **Nonlinear constraints, local and global, without aggregation.** They enter the same dual as
+  box-constrained multipliers (elastic ℓ1 SQP, Powell's merit weights, second-order correction), and
+  hold at convergence (`cons_tol`, 1e-8). Sparse Jacobians stay sparse.
 - **SQP-like evaluation counts without dense algebra.**
   - A limited-memory BFGS model is kept in the design space.
   - Each quadratic subproblem is solved through its dual, which has bounds only and uses sparse
@@ -46,8 +49,17 @@ res = polyqn.minimize(f, [-1.0, -1.0], jac=True, A_ub=[[-10.0, 1.0]], b_ub=[-10.
                       bounds=[(2, 50), (-50, 50)])
 ```
 
-With GEMSEO: `execute_algo(problem, algo_name="PolyQN")`. The constraints must be
-`MDOLinearFunction`s, with dense or sparse coefficients.
+Nonlinear constraints are `scipy.optimize.NonlinearConstraint` objects with a callable `jac`:
+
+```python
+from scipy.optimize import NonlinearConstraint
+
+con = NonlinearConstraint(lambda x: x @ x, -np.inf, 1.0, jac=lambda x: 2 * x[None, :])
+res = polyqn.minimize(fun, x0, grad, A_ub=A, b_ub=b, bounds=bounds, constraints=[con])
+```
+
+With GEMSEO: `execute_algo(problem, algo_name="PolyQN")`. Constraints built on `MDOLinearFunction`
+are treated as linear (exact at every design); the others as nonlinear (dense or sparse Jacobians).
 
 ## Benchmarks
 
@@ -81,6 +93,24 @@ On the 121 scored CUTEst problems with n ≤ 200, with relative feasibility 1e-8
 
 NLOPT_MMA does not accept equality constraints. The profiles and the list of problems where PolyQN
 fails are in the documentation (benchmarks chapter).
+
+### Against IPOPT_LM (linear and nonlinear constraints)
+
+`benchmarks/nonlinear/duel.py` runs the benchmark harness of
+[gemseo-nlp](https://github.com/SimoneConiglio/gemseo-nlp) with PolyQN added. Cost = evaluations of f
+and grad f (f + g); every instance below is solved by both solvers.
+
+| experiment | PolyQN f+g | IPOPT_LM f+g | PolyQN time | IPOPT_LM time |
+|---|---|---|---|---|
+| 15 small problems × 10 starts (medians) | 18 | 24 | 0.15 s | 0.17 s |
+| sparse, n = 300, 90 constraints | 50 | 102 | 0.31 s | 0.40 s |
+| sparse, n = 3000, 900 constraints | 53 | 159 | 1.7 s | 4.3 s |
+| sparse, n = 500, 900 constraints | 28 | 108 | 1.4 s | 3.2 s |
+| sparse, n = 10 000, 3000 constraints | 62 | 185 | 43 s | 93 s |
+
+Times include GEMSEO; `polyqn.minimize` alone solves the n = 10 000 case in 6.7 s with 13 MB.
+On the chained Rosenbrock family with n − 2 trig-exp equalities, PolyQN reaches the local minimum
+f ≈ 6.23 where IPOPT_LM often finds the global one (f = 0): see the documentation.
 
 ## License
 

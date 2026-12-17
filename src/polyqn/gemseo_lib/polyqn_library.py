@@ -10,6 +10,8 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any, ClassVar
 
 import numpy as np
+import scipy.sparse as sp
+from scipy.optimize import NonlinearConstraint
 from gemseo.algos.design_space_utils import get_value_and_bounds
 from gemseo.algos.opt.base_optimization_library import (
     BaseOptimizationLibrary,
@@ -26,6 +28,12 @@ if TYPE_CHECKING:
     from gemseo.algos.optimization_problem import OptimizationProblem
 
 
+def _real_2d(jac, n):
+    if sp.issparse(jac):
+        return sp.csr_matrix(jac.real if np.iscomplexobj(jac.data) else jac)
+    return np.real(np.atleast_2d(jac)).reshape(-1, n)
+
+
 @dataclass
 class PolyQNAlgorithmDescription(OptimizationAlgorithmDescription):
     """The description of the PolyQN library."""
@@ -35,19 +43,24 @@ class PolyQNAlgorithmDescription(OptimizationAlgorithmDescription):
 
 
 class PolyQNLibrary(BaseOptimizationLibrary[PolyQN_Settings]):
-    """Feasible limited-memory quasi-Newton method for linearly constrained problems.
+    """Limited-memory quasi-Newton method that keeps the linear constraints exact.
 
-    All the constraints of the problem must be linear (:class:`.MDOLinearFunction`);
-    bounds come from the design space. Every evaluated design is feasible
-    (to ``feas_tol``), after a projection of the starting point if needed.
+    Constraints whose original function is an :class:`.MDOLinearFunction` and the bounds of
+    the design space hold at every evaluated design (to ``feas_tol``), after a projection
+    of the starting point if needed. Other constraints are nonlinear: they enter an elastic
+    SQP (:mod:`polyqn._sqp`) and hold at convergence (to ``cons_tol``). Their Jacobians may be
+    sparse.
     """
+
+    _SUPPORT_SPARSE_JACOBIAN: ClassVar[bool] = True
+    _support_sparse_jacobian: ClassVar[bool] = True
 
     ALGORITHM_INFOS: ClassVar[dict[str, PolyQNAlgorithmDescription]] = {
         "PolyQN": PolyQNAlgorithmDescription(
             algorithm_name="PolyQN",
             description=(
-                "Feasible limited-memory quasi-Newton method for linear constraints, "
-                "with quadratic subproblems solved through their dual"
+                "Limited-memory quasi-Newton method with exact linear constraints and an "
+                "elastic SQP for nonlinear ones; subproblems solved through their dual"
             ),
             handle_equality_constraints=True,
             handle_inequality_constraints=True,
@@ -61,14 +74,7 @@ class PolyQNLibrary(BaseOptimizationLibrary[PolyQN_Settings]):
 
     @staticmethod
     def _linear_matrices(problem: OptimizationProblem):
-        originals = list(problem.constraints.get_originals())
-        for constraint in originals:
-            if not isinstance(constraint, MDOLinearFunction):
-                msg = (
-                    f'PolyQN handles linear constraints only; "{constraint.name}" is not an '
-                    "MDOLinearFunction."
-                )
-                raise ValueError(msg)
+        originals = [c for c in problem.constraints.get_originals() if isinstance(c, MDOLinearFunction)]
         A_ub, b_ub = build_constraints_matrices(originals, MDOFunction.ConstraintType.INEQ)
         A_eq, b_eq = build_constraints_matrices(originals, MDOFunction.ConstraintType.EQ)
         return A_ub, b_ub, A_eq, b_eq
@@ -96,19 +102,37 @@ class PolyQNLibrary(BaseOptimizationLibrary[PolyQN_Settings]):
         bounds = list(zip(l_b, u_b, strict=True))
         objective = problem.objective
 
-        constraints = list(problem.constraints)
+        linear = [c for c in problem.constraints if isinstance(c.original, MDOLinearFunction)]
+        nonlinear = []
+        for constraint in problem.constraints:
+            if isinstance(constraint.original, MDOLinearFunction):
+                continue
+            size = np.atleast_1d(constraint.evaluate(x_0)).size
+            is_eq = constraint.f_type == MDOFunction.ConstraintType.EQ
+            nonlinear.append(
+                NonlinearConstraint(
+                    lambda x, c=constraint: np.real(np.atleast_1d(c.evaluate(x))),
+                    np.zeros(size) if is_eq else np.full(size, -np.inf),
+                    np.zeros(size),
+                    jac=lambda x, c=constraint: _real_2d(c.jac(x), x.size),
+                )
+            )
 
-        def fun_and_grad(x):
+        def fun(x):
             value = np.real(objective.evaluate(x))
-            gradient = np.real(objective.jac(x)).ravel()
-            for constraint in constraints:  # stored in the database (GEMSEO checks feasibility there)
+            for constraint in linear:  # stored in the database (GEMSEO checks feasibility there)
                 constraint.evaluate(x)
-            return value, gradient
+            return value
+
+        def grad(x):
+            return np.real(objective.jac(x)).ravel()
 
         result = minimize(
-            fun_and_grad,
+            fun,
             np.real(x_0),
-            jac=True,
+            jac=grad,
+            constraints=nonlinear,
+            cons_tol=settings.cons_tol,
             A_ub=A_ub,
             b_ub=b_ub,
             A_eq=A_eq,

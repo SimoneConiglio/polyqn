@@ -74,10 +74,10 @@ on the larger cases. Wall time per run, including GEMSEO's overhead:
 .. csv-table::
    :header: "n", "PolyQN", "SLSQP", "NLOPT_SLSQP"
 
-   "36", "0.2 s (8 ev.)", "0.2 s (14 ev.)", "0.2 s (14 ev.)"
-   "100", "0.4 s (10 ev.)", "0.3 s (20 ev.)", "1.0 s (20 ev.)"
-   "256", "0.5 s (11 ev.)", "3.4 s (33 ev.)", "25 s (33 ev.)"
-   "400", "1.0 s (11 ev.)", "16 s (40 ev.)", "64 s (23 ev.)"
+   "36", "0.2 s (9 ev.)", "0.2 s (14 ev.)", "0.3 s (14 ev.)"
+   "100", "0.3 s (12 ev.)", "0.3 s (20 ev.)", "1.1 s (20 ev.)"
+   "256", "1.5 s (13 ev.)", "3.9 s (33 ev.)", "26 s (33 ev.)"
+   "400", "0.9 s (13 ev.)", "18 s (40 ev.)", "61 s (22 ev.)"
 
 Scaling to 10 000 variables
 ---------------------------
@@ -88,16 +88,21 @@ Time is wall time on one core; memory is the peak of Python/NumPy allocations.
 .. csv-table::
    :header: "n", "constraints", "nnz", "polyqn evaluations (to 1e-6 / total)", "polyqn time", "polyqn memory", "SLSQP calls", "SLSQP time"
 
-   "100", "430", "1 440", "8 / 10", "0.08 s", "0.2 MB", "32", "0.07 s"
-   "400", "1 760", "6 080", "9 / 11", "0.13 s", "0.8 MB", "68", "13.7 s"
-   "900", "3 990", "13 920", "9 / 12", "0.28 s", "1.8 MB", "98", "196 s"
-   "1 600", "7 120", "24 960", "8 / 10", "0.63 s", "3.2 MB", "–", "–"
-   "4 900", "21 910", "77 280", "10 / 13", "0.39 s", "9.7 MB", "–", "–"
-   "10 000", "44 800", "158 400", "10 / 13", "0.75 s", "19.7 MB", "–", "–"
+   "100", "430", "1 440", "8 / 12", "0.09 s", "3.2 MB", "32", "0.07 s"
+   "400", "1 760", "6 080", "9 / 13", "0.18 s", "0.9 MB", "68", "13.7 s"
+   "900", "3 990", "13 920", "9 / 14", "0.34 s", "1.9 MB", "98", "196 s"
+   "1 600", "7 120", "24 960", "8 / 13", "0.88 s", "3.4 MB", "–", "–"
+   "4 900", "21 910", "77 280", "10 / 15", "0.45 s", "10.2 MB", "–", "–"
+   "10 000", "44 800", "158 400", "10 / 16", "0.94 s", "20.9 MB", "–", "–"
+   "19 600", "87 920", "311 360", "10 / 16", "1.4 s", "41 MB", "–", "–"
+   "40 000", "179 600", "636 800", "10 / 14", "4.6 s", "84 MB", "–", "–"
 
 - **Evaluations** do not depend on :math:`n`.
 - **Memory** is linear.
 - **Time** stays below one second up to :math:`n = 10^4`.
+
+The total counts include the last iterations needed to reach the default ``tol`` of :math:`10^{-12}`
+(0.2.0); 0.1.0 stopped at :math:`10^{-9}`, two or three evaluations earlier.
 
 SLSQP's dense algebra makes it impractical beyond about a thousand variables: its constraint Jacobian
 alone would take 3.6 GB at :math:`n = 10^4`.
@@ -114,7 +119,8 @@ through S2MPJ, a pure-Python translation of the SIF collection, so no Fortran to
    python benchmarks/run_benchmark.py --suite cutest --s2mpj /path/to/S2MPJ --max-n 200 --out results/cutest.json
    python benchmarks/profiles.py results/cutest.json --out figures/cutest
 
-Results for the 129 problems with :math:`n \le 200` (S2MPJ, December 2026). Each run had a 30 s limit
+Results for the 129 problems with :math:`n \le 200` (S2MPJ, December 2026, ``polyqn`` 0.1.0 with
+``tol`` :math:`= 10^{-9}`; not rerun with 0.2.0). Each run had a 30 s limit
 and a budget of :math:`100\,(n+1)` evaluations. Feasibility is the relative measure defined above,
 with tolerance :math:`10^{-8}`.
 
@@ -148,3 +154,80 @@ PolyQN misses the :math:`\tau = 10^{-7}` target on 16 problems, for three reason
   worse point. The main open issue is QPCBLEND: PolyQN stops after five evaluations, at
   :math:`f = -8.7\cdot10^{-6}` against :math:`-7.8\cdot10^{-3}`. Its constraints are degenerate
   blending equalities.
+
+
+Linear and nonlinear constraints: against IPOPT_LM
+--------------------------------------------------
+
+The challenger is ``IPOPT_LM`` from `gemseo-nlp <https://github.com/SimoneConiglio/gemseo-nlp>`_:
+IPOPT 3.11.9 (Debian build, MUMPS) with a limited-memory Hessian and sparse Jacobians, through GEMSEO.
+The runs use the benchmark harness of gemseo-nlp unchanged, with ``PolyQN`` registered next to its
+solvers (``benchmarks/nonlinear/duel.py``):
+
+- the cost is the number of user-level evaluations of :math:`f` and :math:`\nabla f` (f + g); constraint
+  values and Jacobians (c + cj) are counted separately;
+- a run solves an instance if its best point with violation :math:`\le 10^{-6}` is within
+  :math:`10^{-6}` (relative) of the best value found by any solver or of the known optimum;
+- one core, ``OMP_NUM_THREADS=1``; the wall time includes GEMSEO's overhead.
+
+**Small problems (E1).** 14 Hock–Schittkowski problems with nonlinear constraints and Power2, from 10
+starting points each:
+
+.. csv-table::
+   :header: "solver", "solved", "median f+g", "median c+cj", "median time"
+
+   "PolyQN", "150/150", "18", "18", "0.15 s"
+   "IPOPT_LM", "150/150", "24", "19", "0.17 s"
+   "SLSQP", "150/150", "19", "20", "0.16 s"
+
+On the 150 instances, the geometric mean of the cost ratio PolyQN / IPOPT_LM is 0.76 (PolyQN cheaper on
+105, equal on 21, dearer on 24); against SLSQP it is 0.95.
+
+**Scaling in n (E2).** Sparse problems ``sqc:n:k:k:k`` (:math:`k = n/10` nonlinear equalities,
+:math:`k` convex nonlinear inequalities and :math:`k` linear inequalities, each coupling 5 random
+variables). Median f+g / wall time (solved instances):
+
+.. csv-table::
+   :header: "n", "PolyQN", "IPOPT_LM", "SLSQP"
+
+   "10", "32 / 0.17 s (3/3)", "54 / 0.25 s (3/3)", "66 / 0.18 s (3/3)"
+   "30", "36 / 0.18 s (3/3)", "65 / 0.23 s (3/3)", "120 / 0.21 s (3/3)"
+   "100", "42 / 0.17 s (3/3)", "99 / 0.33 s (3/3)", "369 / 0.64 s (3/3)"
+   "300", "50 / 0.31 s (3/3)", "102 / 0.40 s (3/3)", "985 / 13.9 s (3/3)"
+   "1 000", "50 / 0.58 s (2/2)", "142 / 0.85 s (2/2)", "–"
+   "3 000", "53 / 1.68 s (1/1)", "159 / 4.31 s (1/1)", "–"
+
+**Scaling in m (E3).** The same family at :math:`n = 500`, from 3 to 900 constraints:
+
+.. csv-table::
+   :header: "constraints", "PolyQN", "IPOPT_LM"
+
+   "3", "36 / 0.31 s (3/3)", "53 / 0.23 s (3/3)"
+   "9", "38 / 0.30 s (3/3)", "63 / 0.26 s (3/3)"
+   "30", "46 / 0.37 s (3/3)", "104 / 0.38 s (3/3)"
+   "90", "50 / 0.39 s (3/3)", "106 / 0.35 s (3/3)"
+   "300", "48 / 0.56 s (3/3)", "147 / 0.89 s (3/3)"
+   "900", "28 / 1.35 s (3/3)", "108 / 3.19 s (3/3)"
+
+**Large instance.** ``sqc:10000:1000:1000:1000`` (:math:`n = 10^4`, 1 000 nonlinear equalities, 1 000
+nonlinear inequalities, 1 000 linear inequalities): PolyQN 62 f+g in 43 s, IPOPT_LM 185 f+g in 93 s,
+same optimum. Most of these times is GEMSEO's: :func:`polyqn.minimize` alone solves the instance in 6.7 s
+(28 evaluations) with a peak of 13 MB of Python allocations.
+
+**Chained Rosenbrock with trig-exp equalities.** :math:`n - 2` nonlinear equalities. Both solvers reach
+KKT points in 28–45 f+g, PolyQN slightly cheaper (median 30 against 39 at :math:`n = 100`). But the
+family has two minima: :math:`f = 0` at :math:`x = \mathbf{1}`, and :math:`f \approx 6.2325`. PolyQN,
+whose first step is short, reaches the second from every perturbed start; IPOPT_LM reaches the first
+on 8 of 15 instances (SLSQP on 4 of 12). With ``initial_step=100``, PolyQN reaches :math:`f = 0` on 7 of
+9 instances at :math:`n \in \{100, 300, 1000\}`.
+
+**Accuracy.** IPOPT's iterates are feasible to round-off at the end; PolyQN stops at a violation of
+about :math:`10^{-11}` and a relative KKT residual of :math:`10^{-6}`–:math:`10^{-5}` (IPOPT:
+:math:`10^{-7}`–:math:`10^{-9}`). The harness measures the KKT residual at the best point with violation
+:math:`\le 10^{-6}`. For PolyQN that point is often a rejected trial point slightly outside the feasible
+set with a lower :math:`f`, where the residual is larger: the harness counts 2 of 18 E3 runs with a
+residual :math:`\le 10^{-5}`, against 18 of 18 at the returned points.
+
+**Summary.** On problems with linear and nonlinear constraints, PolyQN needs 1.3× (small problems) to
+4× (hundreds of constraints) fewer evaluations than IPOPT_LM, with a similar or lower wall time, and it
+keeps the linear constraints satisfied at every evaluated design.

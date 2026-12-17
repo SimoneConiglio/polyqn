@@ -1,0 +1,2 @@
+{"problem": "sqc:10000:1000:1000:1000:0", "algo": "PolyQN", "f": 32, "g": 30, "c": 64, "cj": 60, "time": 43.48, "f_best": 8268.258579351348, "viol": 4.49e-08, "message": "Converged: KKT point (model decrement and constraint violation below the tolerances)."}
+{"problem": "sqc:10000:1000:1000:1000:0", "algo": "IPOPT_LM", "f": 93, "g": 92, "c": 186, "cj": 184, "time": 92.64, "f_best": 8268.258582842622, "viol": 4.61e-09, "message": "Successive iterates of the objective function are closer than ftol_rel or ftol_abs. GEMSEO stopped the driver."}

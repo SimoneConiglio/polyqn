@@ -24,12 +24,45 @@ SciPy-like interface
 - **Result.** It contains the multipliers by block (``res.multipliers["ub"]``, ``["eq"]``,
   ``["lower"]``, ``["upper"]``) and the history ``(nfev, f, maxcv, time)``.
 
+Nonlinear constraints
+---------------------
+
+Nonlinear constraints are :class:`scipy.optimize.NonlinearConstraint` objects,
+``lb <= fun(x) <= ub``, with a callable ``jac`` that returns a dense array or a SciPy sparse matrix.
+Pass the objective and its gradient separately: gradients and Jacobians are then requested at
+accepted points only.
+
+.. code-block:: python
+
+   import numpy as np
+   from scipy.optimize import NonlinearConstraint
+   import polyqn
+
+   def f(x):  # Hock & Schittkowski problem 71
+       return x[0] * x[3] * (x[0] + x[1] + x[2]) + x[2]
+
+   def grad(x):
+       return np.array([x[0] * x[3] + x[3] * (x[0] + x[1] + x[2]), x[0] * x[3], x[0] * x[3] + 1,
+                        x[0] * (x[0] + x[1] + x[2])])
+
+   product = NonlinearConstraint(lambda x: np.prod(x), 25.0, np.inf,
+                                 jac=lambda x: np.array([[np.prod(x) / xi for xi in x]]))
+   sphere = NonlinearConstraint(lambda x: x @ x, 40.0, 40.0, jac=lambda x: 2 * x[None, :])
+   res = polyqn.minimize(f, [1.0, 5.0, 5.0, 1.0], grad, bounds=[(1, 5)] * 4,
+                         constraints=[product, sphere])
+   print(res.fun, res.nfev, res.njev, res.maxcv)   # 17.0140173 after 8 evaluations
+
+Linear constraints (``A_ub``, ``A_eq``, ``bounds``) can be given at the same time: they hold at every
+evaluated design, the nonlinear ones at convergence (``cons_tol``). ``res.multipliers["nonlinear"]``
+holds the multipliers of the nonlinear rows (one row per finite ``lb`` or ``ub``).
+
 GEMSEO
 ------
 
-The algorithm is available to every GEMSEO scenario and problem. The constraints must be
-:class:`~gemseo.core.mdo_functions.mdo_linear_function.MDOLinearFunction` instances; dense or sparse
-coefficients are both accepted.
+The algorithm is available to every GEMSEO scenario and problem. Constraints whose original
+function is an :class:`~gemseo.core.mdo_functions.mdo_linear_function.MDOLinearFunction` are linear:
+they and the bounds hold at every evaluated design. The other constraints are nonlinear and need
+Jacobians, dense or sparse (sparse Jacobians stay sparse).
 
 .. code-block:: python
 
@@ -57,10 +90,14 @@ Settings (see :class:`polyqn.gemseo_lib.settings.PolyQN_Settings`):
 
 - ``memory``: the number of BFGS pairs;
 - ``tol``: the tolerance on the model decrement;
-- ``feas_tol``: the tolerated constraint violation;
+- ``feas_tol``: the tolerated violation of the linear constraints;
+- ``cons_tol``: the tolerated violation of the nonlinear constraints at convergence;
 - ``initial_step``;
 - ``dual_memory``;
 - ``dual_rtol``;
 - the usual GEMSEO driver settings (``max_iter``, ``max_time``, ``normalize_design_space``, ...).
+  As in gemseo-nlp, GEMSEO's criteria on successive iterates (``ftol_*``, ``xtol_*``) are off by
+  default, and ``eq_tolerance`` is :math:`10^{-6}`.
 
-A nonlinear constraint raises an error: ``PolyQN`` is not a general nonlinear programming method.
+With sparse Jacobians, keep ``normalize_design_space=True`` (the default): without normalization,
+GEMSEO 6.3 applies ``numpy.isnan`` to the sparse Jacobian and fails before the solver starts.

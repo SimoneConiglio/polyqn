@@ -14,10 +14,16 @@ with :math:`B^{-1} = H = h_0 I + U K U^\top`. Its dual has bound constraints onl
     \min_{z_I \ge 0,\ z_E \text{ free}}\ \psi(z) = \tfrac12 r^\top H r + z^\top s,
     \qquad r = g + C^\top z, \qquad \nabla\psi = s - C\, d(z), \qquad d(z) = -H r.
 
+More generally, each multiplier can have its own bounds :math:`l_i \le z_i \le u_i`. Finite upper
+bounds come from :math:`\ell_1` (elastic) penalties: the dual of
+:math:`\min_d\ g^\top d + \tfrac12 d^\top B d + \mu \sum_i [c_i d - s_i]_+` is the same problem
+with :math:`0 \le z_i \le \mu`, and :math:`\mu |c_i d - s_i|` gives :math:`-\mu \le z_i \le \mu`.
+
 It is solved by a projected quasi-Newton method in the spirit of Bertsekas (1982) and
 Kim, Sra & Dhillon (2010):
 
-- inequality multipliers that are :math:`\varepsilon`-active with a positive gradient are sent to 0;
+- multipliers that are :math:`\varepsilon`-close to a bound, with a gradient pushing them
+  against it, are sent to that bound;
 - the other variables follow a compact L-BFGS direction;
 - the step length is the exact minimiser along the direction (:math:`\psi` is quadratic), followed by
   projection and Armijo backtracking.
@@ -32,6 +38,12 @@ from dataclasses import dataclass
 
 import numpy as np
 from scipy.linalg import solve_triangular
+
+
+DENSE_MAX_ROWS = 1500
+"""Up to this many rows, the dual matrix is formed and the dual is solved by projected Newton."""
+DENSE_MAX_WORK = 5e7
+"""... provided that ``nnz(C) * m`` (the cost of forming ``C C^T``) stays below this."""
 
 
 @dataclass
@@ -62,6 +74,8 @@ def solve_dual(
     memory: int = 5,
     max_iter: int = 20000,
     eps_fix: float = 1e-8,
+    lo: np.ndarray | None = None,
+    hi: np.ndarray | None = None,
 ) -> DualResult:
     r"""Solve the dual of the quadratic subproblem.
 
@@ -79,6 +93,9 @@ def solve_dual(
         memory: The number of quasi-Newton pairs in the dual.
         max_iter: The maximum number of iterations.
         eps_fix: The threshold :math:`\varepsilon` of the :math:`\varepsilon`-active set.
+        lo: The lower bounds of the multipliers (default: 0 for the first ``n_ineq``, else
+            :math:`-\infty`).
+        hi: The upper bounds of the multipliers (default: :math:`+\infty`).
 
     Returns:
         The multipliers, the primal step and convergence information.
@@ -91,15 +108,23 @@ def solve_dual(
 
     if m == 0:
         return DualResult(np.zeros(0), -H_mul(g), 0, 0.0)
+    if m <= DENSE_MAX_ROWS and C.nnz * m <= DENSE_MAX_WORK:
+        res = _solve_dual_dense(g, C, CT, s, n_ineq, h0, U, K, z0, pg_tol, eps_fix, lo, hi, H_mul)
+        if res is not None:
+            return res
 
-    is_ineq = np.zeros(m, dtype=bool)
-    is_ineq[:n_ineq] = True
+    if lo is None:
+        lo = np.full(m, -np.inf)
+        lo[:n_ineq] = 0.0
+    if hi is None:
+        hi = np.full(m, np.inf)
+    lo = np.asarray(lo, dtype=float)
+    hi = np.asarray(hi, dtype=float)
 
     def M_mul(v):
         return C @ H_mul(CT @ v)
 
-    z = np.array(z0, dtype=float)
-    z[:n_ineq] = np.maximum(z[:n_ineq], 0.0)
+    z = np.clip(np.array(z0, dtype=float), lo, hi)
     r = g + CT @ z
     Hr = H_mul(r)
     psi = 0.5 * r @ Hr + z @ s
@@ -113,13 +138,18 @@ def solve_dual(
     pg_norm = np.inf
     it = 0
     for it in range(max_iter):
-        at_bound = is_ineq & (z <= 0.0)
-        pg = np.where(at_bound, np.minimum(G, 0.0), G)
+        at_lo = z <= lo
+        at_hi = z >= hi
+        pg = np.where(at_lo, np.minimum(G, 0.0), np.where(at_hi, np.maximum(G, 0.0), G))
         pg_norm = float(np.max(np.abs(pg)))
         if pg_norm <= pg_tol:
             break
-        w = np.linalg.norm(np.where(is_ineq, z - np.maximum(z - G, 0.0), G))
-        fixed = is_ineq & (z <= min(eps_fix, w)) & (G > 0.0)
+        w = np.linalg.norm(z - np.clip(z - G, lo, hi))
+        eps = min(eps_fix, w)
+        fix_lo = (z - lo <= eps) & (G > 0.0)
+        fix_hi = (hi - z <= eps) & (G < 0.0)
+        fixed = fix_lo | fix_hi
+        to_bound = np.where(fix_lo, lo - z, np.where(fix_hi, hi - z, 0.0))
         q = np.where(fixed, 0.0, G)
         if order:
             o = np.array(order)
@@ -136,19 +166,19 @@ def solve_dual(
             tf[o] = top
             pf[o] = p1
             q = th * q + Sb.T @ tf - th * (Yb.T @ pf)
-        p = np.where(fixed, -z, -q)
+        p = np.where(fixed, to_bound, -q)
         gp = G @ p
         if gp >= 0.0:
             order = []
-            p = np.where(fixed, -z, -G)
+            p = np.where(fixed, to_bound, -G)
             gp = G @ p
         Mp = M_mul(p)
         pMp = p @ Mp
         alpha = -gp / pMp if pMp > 0.0 else 1.0
         for _ in range(50):
             trial = z + alpha * p
-            zn = np.where(is_ineq, np.maximum(trial, 0.0), trial)
-            if not np.any(is_ineq & (trial < 0.0)):
+            zn = np.clip(trial, lo, hi)
+            if not np.any((trial < lo) | (trial > hi)):
                 dz = alpha * p
                 Gn = G + alpha * Mp
                 psin = psi + alpha * gp + 0.5 * alpha**2 * pMp
@@ -180,5 +210,82 @@ def solve_dual(
             Hr = H_mul(g + CT @ z)
             G = s + C @ Hr
             psi = 0.5 * (g + CT @ z) @ Hr + z @ s
+    d = -H_mul(g + CT @ z)
+    return DualResult(z, d, it, pg_norm)
+
+
+def _solve_dual_dense(g, C, CT, s, n_ineq, h0, U, K, z0, pg_tol, eps_fix, lo, hi, H_mul, max_iter=500):
+    r"""Projected Newton method (Bertsekas, 1982) on the dual with its matrix formed.
+
+    :math:`\psi(z) = \tfrac12 z^\top M z + q^\top z` (up to a constant) with
+    :math:`M = C H C^\top = h_0 C C^\top + (CU) K (CU)^\top` and :math:`q = s + C H g`.
+    Each iteration solves the Newton system on the free variables, so the number of
+    iterations does not depend on the conditioning of :math:`M`. Returns ``None`` if it fails,
+    so that the caller falls back on the matrix-free method.
+    """
+    m = len(s)
+    if lo is None:
+        lo = np.full(m, -np.inf)
+        lo[:n_ineq] = 0.0
+    if hi is None:
+        hi = np.full(m, np.inf)
+    lo = np.asarray(lo, dtype=float)
+    hi = np.asarray(hi, dtype=float)
+    M = h0 * (C @ CT).toarray()
+    if U.shape[1] > 0:
+        CU = C @ U
+        M += CU @ K @ CU.T
+    M = 0.5 * (M + M.T)
+    q = s + C @ H_mul(g)
+    shift = 1e-13 * max(float(np.max(np.abs(np.diag(M)), initial=0.0)), 1e-300)
+    z = np.clip(np.array(z0, dtype=float), lo, hi)
+    G = M @ z + q
+    pg_norm = np.inf
+    it = 0
+    for it in range(max_iter):
+        pg = np.where(z <= lo, np.minimum(G, 0.0), np.where(z >= hi, np.maximum(G, 0.0), G))
+        pg_norm = float(np.max(np.abs(pg)))
+        if pg_norm <= pg_tol:
+            break
+        w = np.linalg.norm(z - np.clip(z - G, lo, hi))
+        eps = min(eps_fix, w)
+        fix_lo = (z - lo <= eps) & (G > 0.0)
+        fix_hi = (hi - z <= eps) & (G < 0.0)
+        free = ~(fix_lo | fix_hi)
+        p = np.where(fix_lo, lo - z, np.where(fix_hi, hi - z, 0.0))
+        if free.any():
+            F = np.flatnonzero(free)
+            rhs = -(G[F] + M[np.ix_(F, ~free)] @ p[~free]) if (~free).any() else -G[F]
+            MFF = M[np.ix_(F, F)]
+            try:
+                L = np.linalg.cholesky(MFF + shift * np.eye(len(F)))
+                p[F] = solve_triangular(L.T, solve_triangular(L, rhs, lower=True), lower=False)
+            except np.linalg.LinAlgError:
+                p[F] = np.linalg.lstsq(MFF, rhs, rcond=None)[0]
+        psi_drop = None
+        alpha = 1.0
+        for _ in range(60):
+            dz = np.clip(z + alpha * p, lo, hi) - z
+            Mdz = M @ dz
+            psi_drop = G @ dz + 0.5 * dz @ Mdz
+            if psi_drop <= 1e-4 * (G @ dz) or np.max(np.abs(dz), initial=0.0) == 0.0:
+                break
+            alpha *= 0.5
+        else:
+            return None
+        if np.max(np.abs(dz), initial=0.0) == 0.0:
+            # no progress along the Newton direction: a projected gradient step instead
+            dz = np.clip(z - G / max(float(np.max(np.diag(M), initial=1.0)), 1e-300), lo, hi) - z
+            if np.max(np.abs(dz), initial=0.0) == 0.0:
+                break
+            Mdz = M @ dz
+        z = z + dz
+        G = G + Mdz
+    else:
+        G = M @ z + q
+        pg = np.where(z <= lo, np.minimum(G, 0.0), np.where(z >= hi, np.maximum(G, 0.0), G))
+        pg_norm = float(np.max(np.abs(pg)))
+        if pg_norm > max(pg_tol, 1e-6 * max(1.0, float(np.max(np.abs(q))))):
+            return None
     d = -H_mul(g + CT @ z)
     return DualResult(z, d, it, pg_norm)

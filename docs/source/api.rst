@@ -11,6 +11,12 @@ Solver
 .. autoclass:: polyqn.LinearConstraints
    :members: violation, equality_projector, split_multipliers
 
+Nonlinear constraints
+---------------------
+
+.. automodule:: polyqn._sqp
+   :members: minimize_nl, NonlinearRows
+
 Building blocks
 ---------------
 
