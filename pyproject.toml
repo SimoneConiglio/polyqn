@@ -1,0 +1,31 @@
+[build-system]
+requires = ["setuptools>=68", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "polyqn"
+version = "0.1.0"
+description = "Feasible limited-memory quasi-Newton optimisation under (sparse) linear constraints, with a GEMSEO plugin"
+readme = "README.md"
+requires-python = ">=3.10"
+authors = [{ name = "Simone Coniglio" }]
+dependencies = ["numpy>=1.24", "scipy>=1.10"]
+classifiers = [
+    "Programming Language :: Python :: 3",
+    "Topic :: Scientific/Engineering :: Mathematics",
+]
+
+[project.optional-dependencies]
+gemseo = ["gemseo>=6.0"]
+test = ["pytest>=7", "gemseo>=6.0"]
+doc = ["sphinx>=7", "furo", "matplotlib"]
+bench = ["gemseo>=6.0", "matplotlib", "nlopt"]
+
+[project.entry-points.gemseo_plugins]
+polyqn = "polyqn.gemseo_lib"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
