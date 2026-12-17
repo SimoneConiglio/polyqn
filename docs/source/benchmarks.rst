@@ -113,3 +113,38 @@ through S2MPJ, a pure-Python translation of the SIF collection, so no Fortran to
    git clone --depth 1 https://github.com/GrattonToint/S2MPJ /path/to/S2MPJ
    python benchmarks/run_benchmark.py --suite cutest --s2mpj /path/to/S2MPJ --max-n 200 --out results/cutest.json
    python benchmarks/profiles.py results/cutest.json --out figures/cutest
+
+Results for the 129 problems with :math:`n \le 200` (S2MPJ, December 2026). Each run had a 30 s limit
+and a budget of :math:`100\,(n+1)` evaluations. Feasibility is the relative measure defined above,
+with tolerance :math:`10^{-8}`.
+
+Eight problems are left out of the profiles:
+
+- on seven of them the common feasible start is already optimal;
+- on NASH no solver reaches a feasible point.
+
+NLOPT_MMA does not accept equality constraints, so it fails on the 77 problems that have them.
+
+.. include:: _generated/summary_cutest.rst
+
+.. image:: _static/profiles_cutest.png
+   :width: 100%
+
+On evaluations, PolyQN is the most robust and the most often fastest at the 1e-3 and 1e-5 targets. At 1e-7
+it is on par with SLSQP. On wall time, SLSQP and NLOPT_SLSQP are faster on most of these small
+problems (:math:`n \le 200`): their Fortran or C kernels cost less per iteration than PolyQN's Python
+dual solver. PolyQN pulls ahead only through robustness. The time advantage appears at larger
+:math:`n` (see the panel and scaling results above).
+
+PolyQN misses the :math:`\tau = 10^{-7}` target on 16 problems, for three reasons.
+
+- **Feasibility tolerance (4 problems).** On HUESTIS, HUESmMOD, STANCMIN and PORTFL1 the reference
+  value differs from PolyQN's by a relative :math:`10^{-8}` or less. It comes from a point that another
+  solver reached using the full :math:`10^{-8}` feasibility tolerance.
+- **Stopping slightly early (7 problems).** On BLOWEYA, BLOWEYB, BLOWEYC, RDW2D51U, RDW2D52B, RDW2D52F
+  and TFI3 the relative gap is between :math:`10^{-5}` and :math:`10^{-7}`. The stopping test on the
+  quadratic-model decrement fires before the last digits are reached.
+- **Real failures (5 problems).** On QPCBLEND, QPNBLEND, LIN, LOADBAL and HIMMELBI PolyQN stops at a
+  worse point. The main open issue is QPCBLEND: PolyQN stops after five evaluations, at
+  :math:`f = -8.7\cdot10^{-6}` against :math:`-7.8\cdot10^{-3}`. Its constraints are degenerate
+  blending equalities.

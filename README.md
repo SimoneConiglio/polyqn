@@ -69,4 +69,13 @@ python benchmarks/run_benchmark.py --suite cutest --s2mpj /path/to/S2MPJ --max-n
 python benchmarks/profiles.py results/cutest.json --out figures/cutest
 ```
 
-The results are in the documentation (benchmarks chapter).
+On the 121 scored CUTEst problems with n ≤ 200, with relative feasibility 1e-8:
+
+| target τ | PolyQN | SLSQP | NLOPT_SLSQP | NLOPT_MMA |
+|---|---|---|---|---|
+| 1e-3 | **114** | 100 | 99 | 39 |
+| 1e-5 | **111** | 99 | 98 | 36 |
+| 1e-7 | **105** | 99 | 98 | 35 |
+
+NLOPT_MMA does not accept equality constraints. The profiles and the list of problems where PolyQN
+fails are in the documentation (benchmarks chapter).
