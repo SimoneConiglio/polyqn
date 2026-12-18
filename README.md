@@ -115,19 +115,20 @@ f ≈ 6.23 where IPOPT_LM often finds the global one (f = 0): see the documentat
 ### Stress-constrained L-bracket (one stress constraint per element, no aggregation)
 
 `benchmarks/lbracket` (SIMP, density filter, qp-relaxed von Mises, m ≈ n, dense adjoint Jacobian).
-The L-BFGS subproblem is degenerate here; `subproblem="auto"` switches to a diagonal metric whose
-subproblem is solved by an interior point. Budget 500 iterations; volume of the best design with
-max g ≤ 1e-6:
+The dual of the L-BFGS subproblem is degenerate here; `subproblem="auto"` switches to an interior-point
+solution of the same subproblem with the bounds out of the dual. Budget 500 FE solves; volume of the best
+design with max g ≤ 1e-6:
 
 | N (n) | PolyQN FE solves / volume | IPOPT_LM FE solves / volume |
 |---|---|---|
-| 20 (256) | 151, converged / 0.4909 | 500, budget / 0.4889 |
-| 30 (576) | 99, converged / 0.4552 | 237, converged / 0.4541 |
-| 40 (1024) | 500, budget / 0.4673 | 500, budget / 0.4729 |
-| 50 (1600) | 500, budget / 0.5193 | 500, budget / 0.4774 |
+| 20 (256) | 179, converged / **0.4846** | 500, budget / 0.4889 |
+| 30 (576) | 243, converged / 0.4541 | 237, converged / 0.4541 |
+| 40 (1024) | 500, budget / **0.4636** | 500, budget / 0.4729 |
+| 50 (1600) | 500, budget / **0.4755** | 500, budget / 0.4774 |
 
-PolyQN is faster to converge on the small meshes but degrades at N = 50, where its diagonal curvature
-is too crude: see the documentation.
+With the same constraints aggregated (lower-bound KS, corrected as in Le et al. 2010), the volumes
+are 6–9 % higher (PolyQN 0.517 / 0.481 / 0.504 at N = 20 / 30 / 40), but each run takes seconds:
+see the documentation.
 
 ## License
 

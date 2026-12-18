@@ -42,14 +42,16 @@ from polyqn._dual import solve_dual, solve_separable_qp
 from polyqn._lbfgs import CompactLBFGS
 
 AUTO_DUAL_MAX_ITER = 2000
+"""With ``subproblem='auto'``: the iteration limit of the L-BFGS dual before switching."""
+AUTO_SWITCH_TO = "ip"
+"""The subproblem ``'auto'`` switches to when the L-BFGS dual fails: ``'ip'`` or ``'diagonal'``."""
 RHO_FLOOR = 1e-3
-"""The smallest merit weight of a nonlinear row, relative to the penalty cap."""
+"""The smallest merit weight of a nonlinear row, relative to the initial penalty cap."""
+MU_MAX_FACTOR = 1e6
+"""The penalty cap is not raised beyond this factor of its initial value."""
 WORKING_SET_MARGIN = 0.25
-"""Diagonal metric: nonlinear rows with c_i >= -0.25 max(1, median |c|), or a nonzero multiplier, enter the
-subproblem first; the others are added when the step violates their linearisation."""
-"""Diagonal metric: nonlinear rows with :math:`c_i \\ge -0.25\\,\\max(1, \\mathrm{median}|c|)` (or a nonzero multiplier) enter the subproblem first."""
-"""The smallest merit weight of a nonlinear row, relative to the penalty cap."""
-"""With ``subproblem='auto'``: the iteration limit of the L-BFGS dual before switching to the diagonal metric."""
+"""Interior-point subproblems: nonlinear rows with c_i >= -0.25 max(1, median |c|), or a nonzero
+multiplier, enter the subproblem first; the others are added when the step violates their linearisation."""
 STATUS_MESSAGES_NL = {
     0: "Converged: KKT point (model decrement and constraint violation below the tolerances).",
     1: "Maximum number of function evaluations reached.",
@@ -138,6 +140,7 @@ def minimize_nl(
     callback: Callable | None = None,
     project=None,
     subproblem: str = "auto",
+    warm_start=None,
 ) -> OptimizeResult:
     """Elastic SQP for linear and nonlinear constraints (see the module documentation).
 
@@ -152,6 +155,11 @@ def minimize_nl(
     (:func:`polyqn._dual.solve_separable_qp`) that stays reliable when many more constraints than
     variables are active, as in stress-constrained topology optimisation; ``"auto"`` starts with
     ``"lbfgs"`` and switches to ``"diagonal"`` for good if a dual solve fails.
+
+    ``warm_start`` is the result of a previous run on a problem with the same variables and constraint
+    rows (for instance the same problem with shifted constraint bounds, as in an outer correction
+    loop). Its L-BFGS pairs and scaling, penalty cap, merit weights, multipliers and metric are reused
+    instead of starting from :math:`B_0 = \\gamma I`.
     """
     t0 = time.time()
     n = len(x0)
@@ -197,15 +205,33 @@ def minimize_nl(
         mu = max(1.0, 10.0 * gnorm / ref)
     else:
         mu = float(penalty)
+    mu0 = mu
     Bk = CompactLBFGS(n, memory, gamma=max(gnorm / initial_step, 1e-12) if gnorm > 0 else 1.0)
     z = np.zeros(m_lin + m_nl)
+    ws = getattr(warm_start, "state", None) if warm_start is not None else None
+    if ws is not None and (ws["n"], ws["m_lin"], ws["m_nl"]) != (n, m_lin, m_nl):
+        raise ValueError("warm_start comes from a problem with other dimensions.")
+    if ws is not None:
+        Bk.gamma = ws["gamma"]
+        for s_, y_ in zip(ws["S"], ws["Y"]):
+            Bk._S.append(s_.copy())
+            Bk._Y.append(y_.copy())
+        Bk._S, Bk._Y = Bk._S[-memory:], Bk._Y[-memory:]
+        Bk._cache = None
+        mu = ws["mu"] if penalty is None else mu
+        mu0 = ws.get("mu0", mu0)
+        z = ws["z"].copy()
+        if subproblem == "auto" and ws["subproblem"] != "lbfgs":
+            subproblem = ws["subproblem"]
     status, dec, decrel = 4, np.nan, None
     nit = 0
 
-    if subproblem not in ("auto", "lbfgs", "diagonal"):
-        raise ValueError("subproblem must be 'auto', 'lbfgs' or 'diagonal'.")
+    if subproblem not in ("auto", "lbfgs", "diagonal", "ip"):
+        raise ValueError("subproblem must be 'auto', 'lbfgs', 'ip' or 'diagonal'.")
     auto = subproblem == "auto"
-    diagonal = subproblem == "diagonal"
+    diagonal = subproblem in ("diagonal", "ip")  # bounds out of the dual, interior-point subproblem
+    lowrank_ip = subproblem == "ip"  # ... with the full L-BFGS metric (else its scaled diagonal)
+    Wk = Mik = None
     if m_nl:
         blocks = cons._blocks
         gen = np.concatenate([np.arange(*blocks["ub"][:2]), np.arange(*blocks["eq"][:2])]).astype(int)
@@ -214,9 +240,16 @@ def minimize_nl(
         zs = np.zeros(len(gen) + m_nl)
         Dk = None
     sigma = 1.0  # scaling of the diagonal metric, adapted from the agreement of model and merit
+    if ws is not None:
+        sigma = ws["sigma"]
+        if m_nl and ws["zs"] is not None:
+            zs = ws["zs"].copy()
+
+    fallback = [False]  # the last subproblem used the diagonal of B instead of B
 
     def solve_qp_diag(g_, J_, s_nl, mu_, pg_tol):
         nonlocal zs
+        fallback[0] = False
         lo_all = np.concatenate([gen_lo, mu_ * nl_lo_unit])
         hi_all = np.concatenate([gen_hi, np.full(m_nl, mu_)])
         s_all = np.concatenate([rhs[gen] - C_gen @ x, s_nl])
@@ -231,8 +264,15 @@ def minimize_nl(
             idx = np.flatnonzero(work)
             nl_idx = idx[idx >= ng] - ng
             R = sp.vstack([C_gen, Jr[nl_idx]], format="csr") if ng else Jr[nl_idx]
-            d, zw, zeta, _ = solve_separable_qp(g_, Dk, cons.lb - x, cons.ub - x, R, s_all[idx], lo_all[idx],
-                                                hi_all[idx], tol=max(1e-13, min(1e-9, pg_tol)))
+            tol_ip = max(1e-13, min(1e-9, pg_tol))
+            d, zw, zeta, _, ok = solve_separable_qp(g_, Dk, cons.lb - x, cons.ub - x, R, s_all[idx], lo_all[idx],
+                                                    hi_all[idx], tol=tol_ip, W=Wk, Mi=Mik)
+            if not ok and Wk is not None:
+                # the low-rank systems were too ill-conditioned: this iteration uses the diagonal of B
+                Dd = np.maximum(Bk.diag(), 1e-3 * max(float(np.median(Bk.diag())), 1e-300))
+                d, zw, zeta, _, ok = solve_separable_qp(g_, Dd, cons.lb - x, cons.ub - x, R, s_all[idx],
+                                                        lo_all[idx], hi_all[idx], tol=tol_ip)
+                fallback[0] = True
             out = np.flatnonzero(~near)
             viol = (Jr[out] @ d) - s_nl[out] > 1e-12 * (1.0 + np.abs(s_nl[out])) if len(out) else np.zeros(0, bool)
             if not viol.any():
@@ -277,12 +317,15 @@ def minimize_nl(
         bad = Cd > s_in + feas_tol
         return 1.0 if not bad.any() else min(1.0, float(np.min((s_in[bad] + feas_tol) / Cd[bad])))
 
-    rho = None  # merit weights, one per nonlinear row (Powell's rule)
+    rho = None if ws is None else ws["rho"]  # merit weights, one per nonlinear row (Powell's rule)
     vvec = rows.viol(c)
     while nit < max_iter:
         nit += 1
         h0, U, K = Bk.inverse_factors()
-        if diagonal:
+        if lowrank_ip:
+            Dk = np.full(n, Bk.gamma)
+            Wk, Mik = Bk._factors()[:2]
+        elif diagonal:
             Dk = Bk.diag()
             Dk = sigma * np.maximum(Dk, 1e-3 * max(float(np.median(Dk)), 1e-300))
         pg_tol = feas_tol if decrel is None else max(feas_tol, dual_rtol * min(1.0, decrel))
@@ -292,17 +335,25 @@ def minimize_nl(
                 z, d = solve_qp(g, J, -c, mu, z, pg_tol, h0, U, K)
             except _Switch:
                 diagonal, auto = True, False
-                Dk = sigma * np.maximum(Bk.diag(), 1e-3 * max(float(np.median(Bk.diag())), 1e-300))
+                if AUTO_SWITCH_TO == "ip":
+                    lowrank_ip = True
+                    Dk = np.full(n, Bk.gamma)
+                    Wk, Mik = Bk._factors()[:2]
+                else:
+                    Dk = sigma * np.maximum(Bk.diag(), 1e-3 * max(float(np.median(Bk.diag())), 1e-300))
                 z, d = solve_qp(g, J, -c, mu, z, pg_tol, h0, U, K)
             amax = ratio(d)
             w = z[m_lin:]
             aw = np.abs(w)
             rho_k = aw.copy() if rho is None else np.maximum(aw, 0.5 * (rho + aw))
-            rho_k = np.maximum(rho_k, RHO_FLOOR * mu)  # zero weights would let the violation grow freely
+            rho_k = np.maximum(rho_k, RHO_FLOOR * mu0)  # zero weights would let the violation grow freely
             c_lin = c + J @ d
             vlin_vec = rows.viol(c_lin)
             v_lin = float(np.sum(vlin_vec))
-            Bd = Dk * d if diagonal else Bk.B_mul(d)
+            if fallback[0]:
+                Bd = np.maximum(Bk.diag(), 1e-3 * max(float(np.median(Bk.diag())), 1e-300)) * d
+            else:
+                Bd = Dk * d if (diagonal and not lowrank_ip) else Bk.B_mul(d)
             model_dec = -(g @ d) - 0.5 * d @ Bd
             gain = float(rho_k @ (vvec - vlin_vec))  # weighted reduction of the linearised violation
             slope = float(g @ d) - gain  # upper bound of the directional derivative of the merit
@@ -320,7 +371,8 @@ def minimize_nl(
                 mu, z, d, amax, w, c_lin, v_lin, slope, dec, rho_k, vlin_vec = prev
                 break
             # a multiplier at its cap with its linearised row still violated: the cap is too small
-            elastic = m_nl and np.any((aw >= mu * (1 - 1e-6)) & (vlin_vec > 1e-3 * cons_tol))
+            elastic = m_nl and np.any((aw >= mu * (1 - 1e-6)) & (vlin_vec > 1e-3 * cons_tol)) \
+                and mu < MU_MAX_FACTOR * mu0
             if elastic:
                 prev = (mu, z, d, amax, w, c_lin, v_lin, slope, dec, rho_k, vlin_vec)
                 mu *= 10.0
@@ -329,15 +381,17 @@ def minimize_nl(
         rho = rho_k
         v = float(np.sum(vvec))
         maxcv = rows.linf(c)
-        small = max(-slope, dec) <= tol * (1.0 + abs(f)) or np.linalg.norm(d) <= 1e-14 * (1 + np.linalg.norm(x))
-        if diagonal and (slope >= 0.0 or dec < 0.0) and sigma < 1e6:
+        # (a decrement far below zero is an inaccurate subproblem, not a stationary point)
+        small = (max(-slope, dec) <= tol * (1.0 + abs(f)) and min(-slope, dec) >= -1e3 * tol * (1.0 + abs(f))) \
+            or np.linalg.norm(d) <= 1e-14 * (1 + np.linalg.norm(x))
+        if diagonal and not lowrank_ip and (slope >= 0.0 or dec < 0.0) and sigma < 1e6:
             sigma = min(10.0 * sigma, 1e6)  # inaccurate dual: damp the metric and solve again
             continue
         if small and (maxcv <= cons_tol or v_lin >= 0.5 * v):
             status = 0 if maxcv <= cons_tol else 6
             break
         if slope >= 0.0 or amax < 1e-12:
-            if diagonal and sigma < 1e6:  # damp the metric: shorter steps, better conditioned dual
+            if diagonal and not lowrank_ip and sigma < 1e6:  # damp the metric: shorter steps, better conditioned dual
                 sigma = min(10.0 * sigma, 1e6)
                 continue
             status = 2 if maxcv <= cons_tol else 6
@@ -381,12 +435,12 @@ def minimize_nl(
             else:
                 alpha *= 0.1
         if not accepted:
-            if diagonal and nfev < max_eval and sigma < 1e6:
+            if diagonal and not lowrank_ip and nfev < max_eval and sigma < 1e6:
                 sigma = min(10.0 * sigma, 1e6)
                 continue
             status = 1 if nfev >= max_eval else 2
             break
-        if diagonal:
+        if diagonal and not lowrank_ip:
             if alpha == 1.0 and phi - phin >= 0.5 * dec:
                 sigma = max(0.5 * sigma, 1e-6)
             elif alpha < 1.0 or phi - phin < 0.1 * dec:
@@ -410,5 +464,8 @@ def minimize_nl(
     return OptimizeResult(
         x=x, fun=f, jac=g, nfev=nfev, njev=njev, nit=nit, status=status, message=STATUS_MESSAGES_NL[status],
         success=status == 0, maxcv=max(cons.violation(x), rows.linf(c)), decrement=dec, penalty=mu,
-        multipliers=mult, history=history, subproblem="diagonal" if diagonal else "lbfgs",
+        multipliers=mult, history=history, subproblem=("ip" if lowrank_ip else "diagonal") if diagonal else "lbfgs",
+        state=dict(n=n, m_lin=m_lin, m_nl=m_nl, S=[v.copy() for v in Bk._S], Y=[v.copy() for v in Bk._Y],
+                   gamma=Bk.gamma, mu=mu, mu0=mu0, rho=None if rho is None else rho.copy(), z=z.copy(), sigma=sigma,
+                   zs=zs.copy() if (m_nl and diagonal) else None, subproblem=("ip" if lowrank_ip else "diagonal") if diagonal else "lbfgs"),
     )

@@ -105,11 +105,14 @@ class CompactLBFGS:
             sy = float(s @ y)
         if sy <= 1e-16 * np.linalg.norm(s) * np.linalg.norm(y):
             return False
+        gamma = float(y @ y) / sy
+        if not np.isfinite(gamma) or gamma > 1e8 * max(self.gamma, 1e-300) or gamma > 1e100:
+            return False  # a pair that would blow up the scaling (e.g. a tiny step across a kink)
         self._S.append(np.array(s, dtype=float))
         self._Y.append(np.array(y, dtype=float))
         if len(self._S) > self.memory:
             self._S.pop(0)
             self._Y.pop(0)
-        self.gamma = float(y @ y) / sy
+        self.gamma = gamma
         self._cache = None
         return True

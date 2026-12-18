@@ -168,47 +168,50 @@ subproblem and Powell's damping. Linear constraints do not contribute to :math:`
 **Evaluations.** :math:`f` and :math:`c` are evaluated at every trial point; :math:`\nabla f` and
 :math:`J` only at accepted points.
 
-**Many local constraints: the diagonal metric.** In stress-constrained topology optimisation there is
-one constraint per element, so :math:`m \approx n`, and a fully stressed design has more nearly active
-constraints than free variables. With :math:`B` the L-BFGS matrix, the bounds of the design variables
-are rows of the dual next to the stress rows; the dual is then badly degenerate (many multipliers are
-not unique) and neither the projected Newton nor the projected quasi-Newton method converges in a
+**Many local constraints: bounds out of the dual.** In stress-constrained topology optimisation there
+is one constraint per element, so :math:`m \approx n`, and a fully stressed design has more nearly
+active constraints than free variables. With the dual above, the bounds of the design variables are
+rows of the dual next to the stress rows. The dual is then badly degenerate (many multipliers are not
+unique), and neither the projected Newton nor the projected quasi-Newton method converges in a
 reasonable number of iterations. Aggregating the constraints (KS, :math:`p`-norm, or unified
-aggregation and relaxation) would remove the degeneracy but changes the problem. ``polyqn`` changes
-the metric instead: with ``subproblem="diagonal"`` the subproblem uses
+aggregation and relaxation) would remove the degeneracy, but it changes the problem. ``polyqn``
+changes the way the subproblem is solved instead. With ``subproblem="ip"``, the same subproblem
+(same L-BFGS matrix :math:`B`) is solved in the primal by a primal-dual interior point (Mehrotra
+predictor-corrector), and the bounds only add to a diagonal. Its Newton system is
 
 .. math::
 
-   B \approx \sigma_k\, \mathrm{diag}(B_k),
+   \bigl(R\,(\Sigma - W M^{-1} W^\top)^{-1} R^\top + E\bigr)\,\Delta z = r,
 
-the diagonal of the L-BFGS matrix (floored at :math:`10^{-3}` of its median) scaled by a factor
-:math:`\sigma_k`. The factor is halved after a full step whose merit decrease reaches half the predicted
-one, and doubled after a step that needs backtracking or gets less than a tenth of it, as a trust region
-would be adjusted. With a separable quadratic the bounds no longer need multipliers in a dual: the
-subproblem
+where :math:`R` stacks the general linear rows and the nonlinear Jacobian, :math:`\Sigma` is diagonal
+(:math:`\gamma` plus the bound terms), :math:`W M^{-1} W^\top` is the low-rank part of the compact
+L-BFGS matrix, and :math:`E` is the diagonal of the slacks. The inverse is applied with the
+Sherman–Morrison–Woodbury formula, and the matrix stays positive definite however degenerate the
+subproblem is. An interior point converges in 20–40 iterations whatever the active set.
 
-.. math::
+Only nonlinear rows close to activity (:math:`c_i \ge -0.25`, relative to the median :math:`|c|`) or
+with a nonzero multiplier enter the system. The others are checked after the solve and added back if
+the step violates their linearisation, so the subproblem solved is still the full one. If the
+interior point does not converge (an ill-conditioned low-rank correction), that iteration uses the
+diagonal of :math:`B` instead.
 
-   \min_d\ g^\top d + \tfrac12 d^\top D d + \sum_i \mathrm{penalty}_i(R_i d - s_i)
-   \quad\text{s.t.}\quad l \le x + d \le u
+``subproblem="diagonal"`` uses only :math:`\sigma_k\,\mathrm{diag}(B_k)`, with a scaling
+:math:`\sigma_k` adapted like a trust region. It is cheaper per iteration but needs many more
+iterations, and is kept as an option.
 
-(:math:`R`: the general linear rows and the nonlinear Jacobian) is solved by a primal-dual interior
-point (Mehrotra predictor-corrector). Its Newton system is
-:math:`(R\,\Sigma^{-1}R^\top + E)\,\Delta z = r` with the diagonal :math:`\Sigma = D +` bound terms and the
-diagonal :math:`E` of the slacks. That matrix stays positive definite however degenerate the
-subproblem is, and an interior point converges in 20–40 iterations whatever the active set. Only
-nonlinear rows close to activity (:math:`c_i \ge -0.25`, relative to the median :math:`|c|`) or with a
-nonzero multiplier enter the system. The others are checked after the solve and added back if the step
-violates their linearisation, so the subproblem solved is still the full one. This mirrors the separable
-subproblems of MMA and CONLIN, but the curvature comes from the quasi-Newton pairs and there is no
-aggregation and no change to the constraints.
+With the default ``subproblem="auto"``, the dual is used until one of its solves fails, and
+``"ip"`` from then on. On the problems of the benchmarks against IPOPT_LM that never happens, and their
+results are those of the dual.
 
-With the default ``subproblem="auto"`` the L-BFGS metric is used until a dual solve fails, and the
-diagonal one from then on. On the problems of the benchmarks below that never happens, and their results
-are those of the L-BFGS metric.
+**Warm start.** ``minimize(..., warm_start=previous_result)`` restarts from the quasi-Newton pairs,
+scaling, penalty cap, merit weights and multipliers of a previous run on the same variables and
+constraint rows, for instance in an outer loop that shifts the bound of an aggregated constraint.
 
-**Merit weights.** A row whose multiplier is zero would get a zero weight, and a step could then
-increase its violation without limit. The weights are floored at :math:`10^{-3}\mu`.
+**Merit weights and penalty cap.** A row whose multiplier is zero would get a zero weight, and a step
+could then increase its violation without limit. The weights are floored at :math:`10^{-3}\mu_0`
+(:math:`\mu_0`: the initial cap). The cap is not raised beyond :math:`10^6 \mu_0`. When the
+linearisation stays inconsistent, as from a full design that already violates the stress limit at a
+re-entrant corner, raising it further only makes the line search creep.
 
 **What holds when.**
 
@@ -228,9 +231,7 @@ Limitations
   constraints costs :math:`8mn` bytes, which is the price of not aggregating them; sparse Jacobians
   stay sparse.
 - Like any quasi-Newton method, it finds local solutions of nonconvex problems.
-- The diagonal metric converges more slowly than the L-BFGS one: it is first-order information about
-  the coupling between variables. On the L-bracket it needs a few hundred iterations at
-  :math:`n \approx 1000`.
-- With the diagonal metric, each interior-point iteration factorises a dense matrix of the size of the
-  working set (or of :math:`n` when that is smaller). This is :math:`O(m^2 n)` per iteration, which
-  dominates the time beyond a few thousand local constraints with a dense Jacobian.
+- With ``"ip"`` (or ``"diagonal"``), each interior-point iteration factorises a dense matrix of the
+  size of the working set, or of :math:`n` when that is smaller. With a dense Jacobian this costs
+  :math:`O(m^2 n)` per iteration, which dominates the time beyond a few thousand local constraints.
+- Line searches on the :math:`\ell_1` merit are slow to restore feasibility from a far infeasible start.

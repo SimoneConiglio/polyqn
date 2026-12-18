@@ -329,7 +329,7 @@ def _dense_or_sparse(R):
     return np.asarray(R), True
 
 
-def solve_separable_qp(g, D, lo_d, hi_d, R, s, lo, hi, tol=1e-10, max_iter=100, verbose=False):
+def solve_separable_qp(g, D, lo_d, hi_d, R, s, lo, hi, tol=1e-10, max_iter=100, verbose=False, W=None, Mi=None):
     r"""Primal-dual interior point for the subproblem with a diagonal metric.
 
     The subproblem has the diagonal curvature ``D``, the bounds ``lo_d <= d <= hi_d`` and rows ``R d``
@@ -348,8 +348,14 @@ def solve_separable_qp(g, D, lo_d, hi_d, R, s, lo, hi, tol=1e-10, max_iter=100, 
     rows than variables are active or the multipliers are not unique, which defeats active-set and
     projected Newton methods on the dual.
 
-    Returns ``(d, z, zeta, n_iter)``: the step, the row multipliers, the bound multipliers
-    (:math:`\zeta = \zeta_u - \zeta_l`) and the number of iterations.
+    With ``W`` (n x r) and ``Mi`` (r x r), the metric is :math:`\mathrm{diag}(D) - W M_i W^\top` instead of
+    :math:`\mathrm{diag}(D)`, as the compact L-BFGS matrix (:math:`D = \gamma`): the systems are then
+    solved with the Sherman-Morrison-Woodbury formula, at an extra cost of :math:`O((n + m) r)` per
+    product and :math:`O(m^2 r)` per factorisation.
+
+    Returns ``(d, z, zeta, n_iter, converged)``: the step, the row multipliers, the bound multipliers
+    (:math:`\zeta = \zeta_u - \zeta_l`), the number of iterations and whether the residual reached
+    ``max(tol, 1e-8)`` (relative; otherwise the iterate with the smallest residual is returned).
     """
     n, m = len(g), len(s)
     Rm, dense = _dense_or_sparse(R) if m else (np.zeros((0, n)), True)
@@ -377,31 +383,61 @@ def solve_separable_qp(g, D, lo_d, hi_d, R, s, lo, hi, tol=1e-10, max_iter=100, 
     ncomp = int(hasl.sum() + hasu.sum() + hasp.sum() + hasq.sum())
     tiny = 1e-300
 
+    lowrank = W is not None and W.shape[1] > 0
+    if lowrank:
+        Mi_inv = np.linalg.inv(Mi)
+        if m and not dense:
+            Rm, dense = Rm.toarray(), True
+            RT = Rm.T
+
+    def B_mul(v):
+        out = D * v
+        return out - W @ (Mi @ (W.T @ v)) if lowrank else out
+
     def factor_kkt(Sig, E):
-        """Return a solver of (R Sig^-1 R^T + E) dz = R Sig^-1 rd + rrow, factorised once."""
+        """Return (solver of (R S^-1 R^T + E) dz = R S^-1 rd + rrow, product with S^-1), S = Sig - W Mi W^T."""
         Si = 1.0 / Sig
+        if lowrank:
+            SiW = Si[:, None] * W
+            C = Mi_inv - W.T @ SiW  # Woodbury: S^-1 = Si + Si W C^-1 W^T Si
+            Clu = np.linalg.inv(C)
+
+            def Sinv(v):
+                t = Si * v
+                return t + SiW @ (Clu @ (W.T @ t))
+        else:
+            def Sinv(v):
+                return Si * v
+        if m == 0:
+            return None, Sinv
         if dense:
             if m > n and np.all(E > 0):
                 # Woodbury: (R S^-1 R^T + E)^-1 = E^-1 - E^-1 R (S + R^T E^-1 R)^-1 R^T E^-1
                 Ei = 1.0 / E
                 A = _syrk((RT * np.sqrt(Ei)))
                 A[np.diag_indices(n)] += Sig + 1e-14 * max(np.trace(A) / n, 1e-300)
+                if lowrank:
+                    A -= W @ Mi @ W.T
                 cf = _chol(A)
 
                 def solve(rd, rrow):
-                    t = Ei * (Rm @ (Si * rd) + rrow)
+                    t = Ei * (Rm @ Sinv(rd) + rrow)
                     return t - Ei * (Rm @ _chol_solve(cf, A, RT @ t))
 
-                return solve
+                return solve, Sinv
             M = _syrk(Rm * np.sqrt(Si))
+            if lowrank:
+                T = Rm @ SiW
+                M += T @ (Clu @ T.T)
+                M = 0.5 * (M + M.T)
             M[np.diag_indices(m)] += E + 1e-14 * max(np.trace(M) / m, 1e-300)
             cf = _chol(M)
-            return lambda rd, rrow: _chol_solve(cf, M, Rm @ (Si * rd) + rrow)
+            return (lambda rd, rrow: _chol_solve(cf, M, Rm @ Sinv(rd) + rrow)), Sinv
         M = (Rm @ sp.diags(Si) @ RT).tocsc() + sp.diags(E + 1e-14)
         from scipy.sparse.linalg import splu as _splu
 
         lu = _splu(M)
-        return lambda rd, rrow: lu.solve(Rm @ (Si * rd) + rrow)
+        return (lambda rd, rrow: lu.solve(Rm @ (Si * rd) + rrow)), Sinv
 
     it = 0
     best = (np.inf, d, z, zu - zl)
@@ -411,7 +447,7 @@ def solve_separable_qp(g, D, lo_d, hi_d, R, s, lo, hi, tol=1e-10, max_iter=100, 
         pip = np.where(hasp, np.maximum(HI - z, tiny), 1.0)
         piq = np.where(hasq, np.maximum(z - LO, tiny), 1.0)
         Rd = Rm @ d if m else np.zeros(0)
-        rd = g + D * d + (RT @ z if m else 0.0) - zl + zu
+        rd = g + B_mul(d) + (RT @ z if m else 0.0) - zl + zu
         rrow = Rd - s - pp + qq
         gap = float(zl @ np.where(hasl, sl, 0) + zu @ np.where(hasu, su, 0) + pp @ np.where(hasp, pip, 0)
                     + qq @ np.where(hasq, piq, 0))
@@ -426,7 +462,7 @@ def solve_separable_qp(g, D, lo_d, hi_d, R, s, lo, hi, tol=1e-10, max_iter=100, 
             break
         Sig = D + np.where(hasl, zl / sl, 0.0) + np.where(hasu, zu / su, 0.0)
         E = np.where(hasp, pp / pip, 0.0) + np.where(hasq, qq / piq, 0.0)
-        kkt = factor_kkt(Sig, E) if m else None
+        kkt, Sinv = factor_kkt(Sig, E)
 
         def direction(cl, cu, cp, cq):
             # complementarity targets: sl*zl = cl, su*zu = cu, p*pip = cp, q*piq = cq
@@ -435,7 +471,7 @@ def solve_separable_qp(g, D, lo_d, hi_d, R, s, lo, hi, tol=1e-10, max_iter=100, 
             aq = np.where(hasq, (cq - qq * piq) / piq, 0.0)
             # R dd - E dz = -rrow + ap - aq ; Sig dd + R^T dz = -rdt
             dz = kkt(-rdt, rrow - ap + aq) if m else np.zeros(0)
-            dd = (-rdt - (RT @ dz if m else 0.0)) / Sig
+            dd = Sinv(-rdt - (RT @ dz if m else 0.0))
             dzl = np.where(hasl, (cl - sl * zl - zl * dd) / sl, 0.0)
             dzu = np.where(hasu, (cu - su * zu + zu * dd) / su, 0.0)
             dp = np.where(hasp, ap + pp / pip * dz, 0.0)
@@ -476,6 +512,6 @@ def solve_separable_qp(g, D, lo_d, hi_d, R, s, lo, hi, tol=1e-10, max_iter=100, 
         z = z + ad_ * dz
         zl = zl + ad_ * dzl
         zu = zu + ad_ * dzu
-    _, d, z, zeta = best
+    err_best, d, z, zeta = best
     d = np.clip(d, lo_d, hi_d)
-    return d, z, zeta, it
+    return d, z, zeta, it, bool(err_best <= max(tol, 1e-8) * scale)

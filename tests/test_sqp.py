@@ -145,12 +145,13 @@ def test_nonlinear_constraint_needs_jac():
         polyqn.minimize(lambda x: x @ x, np.ones(2), lambda x: 2 * x, constraints=con)
 
 
+@pytest.mark.parametrize("subproblem", ["diagonal", "ip"])
 @pytest.mark.parametrize("x0", [[1.0, 5.0, 5.0, 1.0], [2.0, 2.0, 2.0, 2.0]])
-def test_hs071_diagonal(x0):
+def test_hs071_interior_point_subproblems(x0, subproblem):
     f, g, cons = hs071()
-    res = polyqn.minimize(f, x0, g, bounds=[(1, 5)] * 4, constraints=cons, subproblem="diagonal", max_eval=500)
+    res = polyqn.minimize(f, x0, g, bounds=[(1, 5)] * 4, constraints=cons, subproblem=subproblem, max_eval=500)
     assert res.success, res.message
-    assert res.subproblem == "diagonal"
+    assert res.subproblem == subproblem
     assert res.fun == pytest.approx(17.0140173, rel=1e-7)
     assert res.maxcv <= 1e-8
 
@@ -168,7 +169,8 @@ def test_separable_qp_against_slsqp():
     mu = 0.7
     lo = np.r_[np.zeros(6), np.zeros(8), -mu * np.ones(2)]
     hi = np.r_[np.full(6, np.inf), mu * np.ones(8), mu * np.ones(2)]
-    d, z, zeta, _ = solve_separable_qp(g, D, lo_d, hi_d, sp.csr_matrix(R), s, lo, hi, tol=1e-12)
+    d, z, zeta, _, ok = solve_separable_qp(g, D, lo_d, hi_d, sp.csr_matrix(R), s, lo, hi, tol=1e-12)
+    assert ok
 
     def q(x):
         r = R @ x - s
@@ -185,7 +187,7 @@ def test_separable_qp_against_slsqp():
             assert q(x) >= q(d) - 1e-10
 
 
-@pytest.mark.parametrize("subproblem", ["lbfgs", "diagonal", "switch"])
+@pytest.mark.parametrize("subproblem", ["lbfgs", "diagonal", "ip", "switch"])
 def test_degenerate_more_constraints_than_variables(monkeypatch, subproblem):
     """Many more nonlinear constraints than variables, all variables free and 6 rows active."""
     import polyqn._dual as D
@@ -206,6 +208,6 @@ def test_degenerate_more_constraints_than_variables(monkeypatch, subproblem):
         res = polyqn.minimize(np.sum, np.ones(n), lambda x: np.ones(n), bounds=[(0, 1)] * n, constraints=con,
                               max_eval=500, subproblem="auto" if subproblem == "switch" else subproblem)
     assert res.success, res.message
-    assert res.subproblem == ("diagonal" if subproblem == "switch" else subproblem)
+    assert res.subproblem == ("ip" if subproblem == "switch" else subproblem)
     assert res.fun == pytest.approx(ref.fun, rel=1e-8)
     assert res.maxcv <= 1e-8

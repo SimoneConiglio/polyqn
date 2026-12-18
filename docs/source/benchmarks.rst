@@ -247,26 +247,26 @@ iterations, on one core. A design is feasible when its largest constraint is at 
 :math:`10^{-6}`, recomputed from the stored designs. MMA is not in the comparison: without aggregation
 its subproblem has one dual variable per element as well, which is the case this section is about.
 
-With one constraint per element, the L-BFGS subproblem of PolyQN fails: a fully stressed design has
-more nearly active constraints than free variables, and its dual (bounds and stresses) is degenerate.
-``subproblem="auto"`` then switches to the diagonal metric (see :doc:`theory`), and all PolyQN runs
-below use it after the first iterations.
+With one constraint per element, the dual of PolyQN's L-BFGS subproblem fails: a fully stressed design
+has more nearly active constraints than free variables, and the dual (bounds and stresses) is
+degenerate. ``subproblem="auto"`` then switches to the interior-point solution of the same subproblem,
+with the bounds out of the dual (``"ip"``, see :doc:`theory`). All PolyQN runs below use it after the
+first iterations.
 
 .. csv-table::
    :header: "N", "n / m", "solver", "stop", "FE solves", "adjoints", "time (s)", "volume", "FE to target"
 
-   "20", "256 / 253", "PolyQN", "converged", "151", "92", "14", "0.4909", "78"
-   "20", "256 / 253", "IPOPT_LM", "budget", "500", "502", "16", "0.4889", "142"
-   "30", "576 / 572", "PolyQN", "converged", "99", "65", "37", "0.4552", "73"
-   "30", "576 / 572", "IPOPT_LM", "converged", "237", "239", "62", "0.4541", "203"
-   "40", "1 024 / 1 016", "PolyQN", "budget", "500", "336", "509", "0.4673", "283"
+   "20", "256 / 253", "PolyQN", "converged", "179", "176", "16", "0.4846", "141"
+   "20", "256 / 253", "IPOPT_LM", "budget", "500", "502", "16", "0.4889", "326"
+   "30", "576 / 572", "PolyQN", "converged", "243", "242", "80", "0.4541", "128"
+   "30", "576 / 572", "IPOPT_LM", "converged", "237", "239", "62", "0.4541", "227"
+   "40", "1 024 / 1 016", "PolyQN", "budget", "500", "501", "859", "0.4636", "360"
    "40", "1 024 / 1 016", "IPOPT_LM", "budget", "500", "502", "631", "0.4729", "469"
-   "50", "1 600 / 1 587", "PolyQN", "budget", "500", "286", "1 197", "0.5193", "453"
-   "50", "1 600 / 1 587", "IPOPT_LM", "budget", "500", "502", "2 191", "0.4774", "164"
+   "50", "1 600 / 1 587", "PolyQN", "budget", "500", "501", "2 404", "0.4755", "448"
+   "50", "1 600 / 1 587", "IPOPT_LM", "budget", "500", "502", "2 191", "0.4774", "336"
 
 "Volume" is the best feasible volume. "FE to target" counts the FE solves after which a solver has a
-feasible design within 0.1 % of the larger of the two final volumes. PolyQN needs one FE solve per trial
-point but adjoints only at accepted points; IPOPT needs both at every iteration.
+feasible design within 0.1 % of the larger of the two final volumes.
 
 .. image:: _static/lbracket_history.png
    :alt: Best feasible volume against FE solves for PolyQN and IPOPT_LM at four mesh sizes.
@@ -276,21 +276,48 @@ point but adjoints only at accepted points; IPOPT needs both at every iteration.
 
 **What it shows.**
 
-- Both solvers handle the 250–1 600 local stress constraints without aggregation and produce
-  comparable truss-like designs. They are local solvers on a nonconvex problem and reach different
-  local minima: within 0.4 % of each other at N = 20 and 30, PolyQN 1.2 % lower at N = 40, IPOPT_LM
-  9 % lower at N = 50.
-- At N = 20 and 30 PolyQN converges in 99–151 FE solves; IPOPT_LM needs 237 at N = 30 and does not stop
-  within 500 at N = 20. At N = 40 neither converges within 500, and PolyQN is lower from FE solve 283 on.
-- At N = 50 PolyQN is slower and worse: a feasible design only after 250 FE solves, and a higher
-  volume. The diagonal metric carries little information about the coupling between elements, and it
-  shows as the mesh grows.
-- Time: the interior point on the diagonal subproblem factorises a dense matrix of the size of the
-  working set, :math:`O(m^2 n)`, a few tenths of a second at N = 40 and about 1–2 s at N = 50. Per
-  iteration this is the same order as IPOPT_LM's linear algebra on the dense Jacobian, so the totals
-  follow the iteration counts.
+- Both solvers handle 250–1 600 local stress constraints without aggregation and give similar
+  truss-like designs. PolyQN's final volume is lower or equal at every size: 0.9 % lower at N = 20,
+  equal at N = 30 (same optimum), 2.0 % lower at N = 40, 0.4 % lower at N = 50.
+- PolyQN converges at N = 20 and 30; IPOPT_LM converges at N = 30 only. Neither converges within
+  500 FE solves at N = 40 and 50.
+- PolyQN reaches the common target first at N = 20, 30 and 40; IPOPT_LM reaches it first at N = 50.
+- Time: per FE solve, both solvers pay an adjoint with :math:`m` right-hand sides, which dominates at
+  N = 50 (about 4.4 s per iteration for IPOPT_LM). PolyQN's interior-point subproblem adds a dense
+  factorisation of the size of the working set: PolyQN is 1.26× (N = 30), 1.36× (N = 40) and
+  1.10× (N = 50) slower per FE solve.
+- With the diagonal metric (``subproblem="diagonal"``, an earlier version of this benchmark,
+  ``results/lbracket_diagonal.jsonl``) the volumes were 0.4909, 0.4552, 0.4673 and 0.5193: the full
+  L-BFGS metric matters.
 
-The result to retain is that the degeneracy is not a reason to aggregate. The present subproblem
-removes it, but its curvature is too crude for meshes beyond a few thousand elements. Improving it (a
-richer diagonal, or the L-BFGS metric restricted to a reduced space) and a matrix-free solution of the
-interior-point systems are the next steps.
+Aggregated constraints, for comparison
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+The usual way to scale is to aggregate. The same problem was solved with one constraint, the
+lower-bound KS aggregate (:math:`P = 32`) of the same qp stress constraints, corrected in an outer
+loop by the adaptive normalisation of Le, Norato, Bruns, Ha and Tortorelli (2010) in additive form:
+solve with :math:`G(x) + \delta \le 0`, then set :math:`\delta` to the gap
+:math:`\max_i g_i - G` at the solution (damped by 1/2 after the first loop), and solve again from it,
+until :math:`|\max_i g_i| \le 10^{-3}` or 1 000 FE solves. PolyQN restarts each solve with
+``warm_start`` (``benchmarks/lbracket/run.py --form ks --correct 8``):
+
+.. csv-table::
+   :header: "N", "PolyQN volume / max g", "NLOPT_MMA volume / max g", "IPOPT_LM volume / max g", "no aggregation (PolyQN)"
+
+   "20", "0.5173 / 1e-3", "0.5365 / 2e-3", "0.6084 / 0.14 (first solve not converged)", "0.4846"
+   "30", "0.4806 / −6e-4", "0.5146 / −4e-3", "0.6502 / 0.16 (idem)", "0.4541"
+   "40", "0.5042 / −4e-4", "0.5106 / −5e-3", "0.6795 / 0.18 (idem)", "0.4636"
+
+Aggregation costs 6–9 % of volume here, even with the correction. Its per-iteration cost is one adjoint
+instead of :math:`m`: the aggregated runs take 6–22 s against 16–860 s. With the unified aggregation and
+relaxation of Verbart et al. (2017) instead (local constraints :math:`\tilde\rho_e(\sigma_e/\bar\sigma
+- 1)`, which require :math:`\sigma_e \le \bar\sigma` in every non-void element and are therefore stricter
+than the qp relaxation), the corrected designs weigh 0.62 (N = 20) and 0.76–0.80 (N = 30): the
+relaxation, not only the aggregation, changes the problem. The warm start saves about 4 % of the FE
+solves of the correction loop: after each change of :math:`\delta`, most of the cost is restoring
+feasibility.
+
+**Limits of this study.** Four mesh sizes and a single start; a budget of 500 FE solves without
+aggregation (IPOPT_LM and PolyQN stop on it at N = 40 and 50); a dense Jacobian, so that the time of
+the subproblem grows as :math:`O(m^2 n)`. A matrix-free solution of the interior-point systems is the
+next step to go beyond a few thousand elements without aggregation.
