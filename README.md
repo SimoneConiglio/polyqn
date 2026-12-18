@@ -112,6 +112,23 @@ Times include GEMSEO; `polyqn.minimize` alone solves the n = 10 000 case in 6.7 
 On the chained Rosenbrock family with n − 2 trig-exp equalities, PolyQN reaches the local minimum
 f ≈ 6.23 where IPOPT_LM often finds the global one (f = 0): see the documentation.
 
+### Stress-constrained L-bracket (one stress constraint per element, no aggregation)
+
+`benchmarks/lbracket` (SIMP, density filter, qp-relaxed von Mises, m ≈ n, dense adjoint Jacobian).
+The L-BFGS subproblem is degenerate here; `subproblem="auto"` switches to a diagonal metric whose
+subproblem is solved by an interior point. Budget 500 iterations; volume of the best design with
+max g ≤ 1e-6:
+
+| N (n) | PolyQN FE solves / volume | IPOPT_LM FE solves / volume |
+|---|---|---|
+| 20 (256) | 151, converged / 0.4909 | 500, budget / 0.4889 |
+| 30 (576) | 99, converged / 0.4552 | 237, converged / 0.4541 |
+| 40 (1024) | 500, budget / 0.4673 | 500, budget / 0.4729 |
+| 50 (1600) | 500, budget / 0.5193 | 500, budget / 0.4774 |
+
+PolyQN is faster to converge on the small meshes but degrades at N = 50, where its diagonal curvature
+is too crude: see the documentation.
+
 ## License
 
 PolyQN is distributed under the GNU Lesser General Public License v3.0, the same license as GEMSEO

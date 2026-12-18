@@ -235,6 +235,7 @@ def minimize(
     dual_rtol: float = 1e-2,
     cons_tol: float = 1e-8,
     penalty: float | None = None,
+    subproblem: str = "auto",
     callback: Callable | None = None,
 ) -> OptimizeResult:
     r"""Minimise a smooth function subject to linear constraints, with feasible iterates.
@@ -314,7 +315,7 @@ def minimize(
             f_only, g_only, x0, cons, constraints, memory=memory, tol=tol, feas_tol=feas_tol,
             cons_tol=cons_tol, max_eval=max_eval, max_iter=max_iter, initial_step=initial_step,
             dual_memory=dual_memory, dual_rtol=dual_rtol, penalty=penalty, callback=callback,
-            project=project,
+            project=project, subproblem=subproblem,
         )
     C, CT, rhs, n_ineq = cons.C, cons.CT, cons.rhs, cons.n_ineq
     C_in = C[:n_ineq]

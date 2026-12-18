@@ -27,6 +27,11 @@ class PolyQN_Settings(BaseOptimizerSettings, BaseGradientBasedAlgorithmSettings)
     cons_tol: PositiveFloat = Field(
         default=1e-8, description="The tolerated violation of the nonlinear constraints at convergence."
     )
+    subproblem: str = Field(
+        default="auto",
+        description="The metric of the SQP subproblem: 'lbfgs', 'diagonal' (the bounds are then not rows "
+        "of the dual: for many more active nonlinear constraints than variables) or 'auto'.",
+    )
     eq_tolerance: NonNegativeFloat = Field(default=1e-6, description="GEMSEO's tolerance on equality constraints.")
     ftol_rel: NonNegativeFloat = Field(default=0.0, description="GEMSEO's relative tolerance on the objective (0: off).")
     ftol_abs: NonNegativeFloat = Field(default=0.0, description="GEMSEO's absolute tolerance on the objective (0: off).")

@@ -65,6 +65,13 @@ class CompactLBFGS:
             return self.gamma * v
         return self.gamma * v - W @ (Minv @ (W.T @ v))
 
+    def diag(self) -> np.ndarray:
+        """Return the diagonal of :math:`B`."""
+        W, Minv, _, _ = self._factors()
+        if W.shape[1] == 0:
+            return np.full(self.n, self.gamma)
+        return self.gamma - np.einsum("ij,ij->i", W @ Minv, W)
+
     def inverse_factors(self) -> tuple[float, np.ndarray, np.ndarray]:
         r"""Return :math:`(h_0, U, K)` such that :math:`B^{-1} = h_0 I + U K U^\top`."""
         _, _, U, K = self._factors()

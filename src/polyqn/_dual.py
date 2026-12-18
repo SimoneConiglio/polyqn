@@ -37,12 +37,15 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 import numpy as np
-from scipy.linalg import solve_triangular
+from scipy.linalg import cho_factor, cho_solve, solve_triangular
+from scipy.linalg.blas import dsyrk as syrk
+import scipy.sparse as sp
 
 
 DENSE_MAX_ROWS = 1500
 """Up to this many rows, the dual matrix is formed and the dual is solved by projected Newton."""
 DENSE_MAX_WORK = 5e7
+DENSE_SHIFT = 1e-13
 """... provided that ``nnz(C) * m`` (the cost of forming ``C C^T``) stays below this."""
 
 
@@ -237,7 +240,7 @@ def _solve_dual_dense(g, C, CT, s, n_ineq, h0, U, K, z0, pg_tol, eps_fix, lo, hi
         M += CU @ K @ CU.T
     M = 0.5 * (M + M.T)
     q = s + C @ H_mul(g)
-    shift = 1e-13 * max(float(np.max(np.abs(np.diag(M)), initial=0.0)), 1e-300)
+    shift = DENSE_SHIFT * max(float(np.max(np.abs(np.diag(M)), initial=0.0)), 1e-300)
     z = np.clip(np.array(z0, dtype=float), lo, hi)
     G = M @ z + q
     pg_norm = np.inf
@@ -289,3 +292,190 @@ def _solve_dual_dense(g, C, CT, s, n_ineq, h0, U, K, z0, pg_tol, eps_fix, lo, hi
             return None
     d = -H_mul(g + CT @ z)
     return DualResult(z, d, it, pg_norm)
+
+
+
+def _syrk(A):
+    """A A^T (both triangles), with the BLAS symmetric rank-k update."""
+    A = np.asarray(A, dtype=float)
+    if A.shape[0] == 0:
+        return np.zeros((0, 0))
+    C = syrk(1.0, A)  # upper triangle (Fortran order)
+    C = np.array(C, order="C")
+    il = np.tril_indices(C.shape[0], -1)
+    C[il] = C.T[il]
+    return C
+
+
+def _chol(M):
+    try:
+        return cho_factor(M, check_finite=False)
+    except np.linalg.LinAlgError:
+        return None
+
+
+def _chol_solve(cf, M, b):
+    if cf is None:
+        return np.linalg.lstsq(M, b, rcond=None)[0]
+    return cho_solve(cf, b, check_finite=False)
+
+
+def _dense_or_sparse(R):
+    if sp.issparse(R):
+        m, n = R.shape
+        if R.nnz > 0.2 * m * n or m * n <= 250_000:
+            return R.toarray(), True
+        return R.tocsr(), False
+    return np.asarray(R), True
+
+
+def solve_separable_qp(g, D, lo_d, hi_d, R, s, lo, hi, tol=1e-10, max_iter=100, verbose=False):
+    r"""Primal-dual interior point for the subproblem with a diagonal metric.
+
+    The subproblem has the diagonal curvature ``D``, the bounds ``lo_d <= d <= hi_d`` and rows ``R d``
+    against ``s`` whose multipliers lie in ``[lo, hi]``. The bounds are not dualised. In primal form it is
+
+    .. math::
+
+        \min\ g^\top d + \tfrac12 d^\top D d + \sum_i (u_i p_i - l_i q_i)
+        \quad\text{s.t.}\quad R d - s = p - q,\ p, q \ge 0,\ l_d \le d \le u_d,
+
+    where :math:`p_i` exists only when :math:`u_i < \infty` and :math:`q_i` only when :math:`l_i > -\infty`
+    (an inequality row has :math:`[l_i, u_i] = [0, \infty)`, an elastic one :math:`[0, \mu]`).
+    Mehrotra's predictor-corrector is used. The bounds of ``d`` only add to the diagonal, so each
+    iteration solves one system with :math:`R\,\Sigma^{-1} R^\top + E` (or, when there are more rows than
+    variables, with :math:`\Sigma + R^\top E^{-1} R`). These matrices stay positive definite when more
+    rows than variables are active or the multipliers are not unique, which defeats active-set and
+    projected Newton methods on the dual.
+
+    Returns ``(d, z, zeta, n_iter)``: the step, the row multipliers, the bound multipliers
+    (:math:`\zeta = \zeta_u - \zeta_l`) and the number of iterations.
+    """
+    n, m = len(g), len(s)
+    Rm, dense = _dense_or_sparse(R) if m else (np.zeros((0, n)), True)
+    RT = Rm.T if dense else Rm.T.tocsr()
+    hasl, hasu = np.isfinite(lo_d), np.isfinite(hi_d)
+    hasp, hasq = np.isfinite(hi), np.isfinite(lo)
+    L = np.where(hasl, lo_d, 0.0)
+    U = np.where(hasu, hi_d, 0.0)
+    HI = np.where(hasp, hi, 0.0)
+    LO = np.where(hasq, lo, 0.0)
+    scale = max(1.0, float(np.max(np.abs(g), initial=0.0)), float(np.max(np.abs(s), initial=0.0)))
+    # starting point
+    width = np.where(hasl & hasu, U - L, np.inf)
+    marg = np.minimum(0.25 * width, 1.0)
+    d = np.clip(np.zeros(n), np.where(hasl, L + marg, -np.inf), np.where(hasu, U - marg, np.inf))
+    d = np.where(hasl & hasu & (width <= 0), 0.5 * (L + U), d)
+    zl = np.where(hasl, 1.0, 0.0)
+    zu = np.where(hasu, 1.0, 0.0)
+    z = np.where(hasp & hasq, 0.5 * (HI + LO), np.where(hasq, LO + 1.0, np.where(hasp, HI - 1.0, 0.0)))
+    pp = np.where(hasp, 1.0, 0.0)
+    qq = np.where(hasq, 1.0, 0.0)
+    r0 = (Rm @ d) - s if m else np.zeros(0)
+    pp = np.where(hasp, np.maximum(r0, 0.0) + 1.0, 0.0)
+    qq = np.where(hasq, np.maximum(-r0, 0.0) + 1.0, 0.0)
+    ncomp = int(hasl.sum() + hasu.sum() + hasp.sum() + hasq.sum())
+    tiny = 1e-300
+
+    def factor_kkt(Sig, E):
+        """Return a solver of (R Sig^-1 R^T + E) dz = R Sig^-1 rd + rrow, factorised once."""
+        Si = 1.0 / Sig
+        if dense:
+            if m > n and np.all(E > 0):
+                # Woodbury: (R S^-1 R^T + E)^-1 = E^-1 - E^-1 R (S + R^T E^-1 R)^-1 R^T E^-1
+                Ei = 1.0 / E
+                A = _syrk((RT * np.sqrt(Ei)))
+                A[np.diag_indices(n)] += Sig + 1e-14 * max(np.trace(A) / n, 1e-300)
+                cf = _chol(A)
+
+                def solve(rd, rrow):
+                    t = Ei * (Rm @ (Si * rd) + rrow)
+                    return t - Ei * (Rm @ _chol_solve(cf, A, RT @ t))
+
+                return solve
+            M = _syrk(Rm * np.sqrt(Si))
+            M[np.diag_indices(m)] += E + 1e-14 * max(np.trace(M) / m, 1e-300)
+            cf = _chol(M)
+            return lambda rd, rrow: _chol_solve(cf, M, Rm @ (Si * rd) + rrow)
+        M = (Rm @ sp.diags(Si) @ RT).tocsc() + sp.diags(E + 1e-14)
+        from scipy.sparse.linalg import splu as _splu
+
+        lu = _splu(M)
+        return lambda rd, rrow: lu.solve(Rm @ (Si * rd) + rrow)
+
+    it = 0
+    best = (np.inf, d, z, zu - zl)
+    for it in range(max_iter):
+        sl = np.where(hasl, np.maximum(d - L, tiny), 1.0)
+        su = np.where(hasu, np.maximum(U - d, tiny), 1.0)
+        pip = np.where(hasp, np.maximum(HI - z, tiny), 1.0)
+        piq = np.where(hasq, np.maximum(z - LO, tiny), 1.0)
+        Rd = Rm @ d if m else np.zeros(0)
+        rd = g + D * d + (RT @ z if m else 0.0) - zl + zu
+        rrow = Rd - s - pp + qq
+        gap = float(zl @ np.where(hasl, sl, 0) + zu @ np.where(hasu, su, 0) + pp @ np.where(hasp, pip, 0)
+                    + qq @ np.where(hasq, piq, 0))
+        mu_c = gap / max(ncomp, 1)
+        res = max(float(np.max(np.abs(rd), initial=0.0)), float(np.max(np.abs(rrow), initial=0.0)))
+        if verbose:
+            print(f"ip {it} res={res:.2e} mu={mu_c:.2e}")
+        err = max(res, mu_c)
+        if err < best[0]:
+            best = (err, d.copy(), z.copy(), (zu - zl).copy())
+        if err <= tol * scale or (it > 0 and err > 1e3 * best[0]) or mu_c < 1e-15 * scale:
+            break
+        Sig = D + np.where(hasl, zl / sl, 0.0) + np.where(hasu, zu / su, 0.0)
+        E = np.where(hasp, pp / pip, 0.0) + np.where(hasq, qq / piq, 0.0)
+        kkt = factor_kkt(Sig, E) if m else None
+
+        def direction(cl, cu, cp, cq):
+            # complementarity targets: sl*zl = cl, su*zu = cu, p*pip = cp, q*piq = cq
+            rdt = rd - np.where(hasl, cl / sl - zl, 0.0) + np.where(hasu, cu / su - zu, 0.0)
+            ap = np.where(hasp, (cp - pp * pip) / pip, 0.0)
+            aq = np.where(hasq, (cq - qq * piq) / piq, 0.0)
+            # R dd - E dz = -rrow + ap - aq ; Sig dd + R^T dz = -rdt
+            dz = kkt(-rdt, rrow - ap + aq) if m else np.zeros(0)
+            dd = (-rdt - (RT @ dz if m else 0.0)) / Sig
+            dzl = np.where(hasl, (cl - sl * zl - zl * dd) / sl, 0.0)
+            dzu = np.where(hasu, (cu - su * zu + zu * dd) / su, 0.0)
+            dp = np.where(hasp, ap + pp / pip * dz, 0.0)
+            dq = np.where(hasq, aq - qq / piq * dz, 0.0)
+            return dd, dz, dzl, dzu, dp, dq
+
+        def steps(dd, dz, dzl, dzu, dp, dq):
+            def mx(v, dv, mask):
+                neg = mask & (dv < 0)
+                return float(np.min(-v[neg] / dv[neg])) if neg.any() else np.inf
+            ap_ = min(mx(sl, dd, hasl), mx(su, -dd, hasu), mx(pp, dp, hasp), mx(qq, dq, hasq), 1.0)
+            ad_ = min(mx(zl, dzl, hasl), mx(zu, dzu, hasu), mx(pip, -dz, hasp), mx(piq, dz, hasq), 1.0)
+            return ap_, ad_
+
+        zero = np.zeros(n), np.zeros(n), np.zeros(m), np.zeros(m)
+        aff = direction(*zero)
+        ap_, ad_ = steps(*aff)
+        dd, dz, dzl, dzu, dp, dq = aff
+        gap_aff = float(
+            np.where(hasl, (sl + ap_ * dd) * (zl + ad_ * dzl), 0).sum()
+            + np.where(hasu, (su - ap_ * dd) * (zu + ad_ * dzu), 0).sum()
+            + np.where(hasp, (pp + ap_ * dp) * (pip - ad_ * dz), 0).sum()
+            + np.where(hasq, (qq + ap_ * dq) * (piq + ad_ * dz), 0).sum()
+        )
+        sig_c = (gap_aff / max(gap, tiny)) ** 3 if gap > 0 else 0.0
+        tau = sig_c * mu_c
+        cl = np.where(hasl, tau - dd * dzl, 0.0)
+        cu = np.where(hasu, tau + dd * dzu, 0.0)
+        cp = np.where(hasp, tau + dp * dz, 0.0)
+        cq = np.where(hasq, tau - dq * dz, 0.0)
+        dd, dz, dzl, dzu, dp, dq = direction(cl, cu, cp, cq)
+        ap_, ad_ = steps(dd, dz, dzl, dzu, dp, dq)
+        ap_ = min(1.0, 0.995 * ap_)
+        ad_ = min(1.0, 0.995 * ad_)
+        d = d + ap_ * dd
+        pp = pp + ap_ * dp
+        qq = qq + ap_ * dq
+        z = z + ad_ * dz
+        zl = zl + ad_ * dzl
+        zu = zu + ad_ * dzu
+    _, d, z, zeta = best
+    d = np.clip(d, lo_d, hi_d)
+    return d, z, zeta, it

@@ -38,9 +38,18 @@ import numpy as np
 import scipy.sparse as sp
 from scipy.optimize import OptimizeResult
 
-from polyqn._dual import solve_dual
+from polyqn._dual import solve_dual, solve_separable_qp
 from polyqn._lbfgs import CompactLBFGS
 
+AUTO_DUAL_MAX_ITER = 2000
+RHO_FLOOR = 1e-3
+"""The smallest merit weight of a nonlinear row, relative to the penalty cap."""
+WORKING_SET_MARGIN = 0.25
+"""Diagonal metric: nonlinear rows with c_i >= -0.25 max(1, median |c|), or a nonzero multiplier, enter the
+subproblem first; the others are added when the step violates their linearisation."""
+"""Diagonal metric: nonlinear rows with :math:`c_i \\ge -0.25\\,\\max(1, \\mathrm{median}|c|)` (or a nonzero multiplier) enter the subproblem first."""
+"""The smallest merit weight of a nonlinear row, relative to the penalty cap."""
+"""With ``subproblem='auto'``: the iteration limit of the L-BFGS dual before switching to the diagonal metric."""
 STATUS_MESSAGES_NL = {
     0: "Converged: KKT point (model decrement and constraint violation below the tolerances).",
     1: "Maximum number of function evaluations reached.",
@@ -128,12 +137,21 @@ def minimize_nl(
     penalty: float | None = None,
     callback: Callable | None = None,
     project=None,
+    subproblem: str = "auto",
 ) -> OptimizeResult:
     """Elastic SQP for linear and nonlinear constraints (see the module documentation).
 
     ``fun(x)`` returns ``f``; ``grad(x)`` returns its gradient. Values ``f`` and ``c`` are requested at
     every trial point; gradients and Jacobians only at accepted points. ``cons`` is a
     :class:`polyqn._solver.LinearConstraints`; ``project`` is :func:`polyqn._solver.project`.
+
+    ``subproblem`` selects the metric of the quadratic subproblem: ``"lbfgs"`` uses the compact L-BFGS
+    matrix, with the bounds as rows of the dual; ``"diagonal"`` uses its diagonal (scaled by a factor
+    adapted from the agreement of the model with the merit function): the bounds are then enforced
+    directly and the subproblem is solved by a primal-dual interior point
+    (:func:`polyqn._dual.solve_separable_qp`) that stays reliable when many more constraints than
+    variables are active, as in stress-constrained topology optimisation; ``"auto"`` starts with
+    ``"lbfgs"`` and switches to ``"diagonal"`` for good if a dual solve fails.
     """
     t0 = time.time()
     n = len(x0)
@@ -184,13 +202,68 @@ def minimize_nl(
     status, dec, decrel = 4, np.nan, None
     nit = 0
 
+    if subproblem not in ("auto", "lbfgs", "diagonal"):
+        raise ValueError("subproblem must be 'auto', 'lbfgs' or 'diagonal'.")
+    auto = subproblem == "auto"
+    diagonal = subproblem == "diagonal"
+    if m_nl:
+        blocks = cons._blocks
+        gen = np.concatenate([np.arange(*blocks["ub"][:2]), np.arange(*blocks["eq"][:2])]).astype(int)
+        C_gen = C[gen]
+        gen_lo, gen_hi = lin_lo[gen], lin_hi[gen]
+        zs = np.zeros(len(gen) + m_nl)
+        Dk = None
+    sigma = 1.0  # scaling of the diagonal metric, adapted from the agreement of model and merit
+
+    def solve_qp_diag(g_, J_, s_nl, mu_, pg_tol):
+        nonlocal zs
+        lo_all = np.concatenate([gen_lo, mu_ * nl_lo_unit])
+        hi_all = np.concatenate([gen_hi, np.full(m_nl, mu_)])
+        s_all = np.concatenate([rhs[gen] - C_gen @ x, s_nl])
+        # working set: general rows, equalities, nonlinear rows near activity or with a multiplier;
+        # the others are checked after the solve and added back if the step violates them
+        ng = len(gen)
+        near = (s_nl <= WORKING_SET_MARGIN * max(1.0, float(np.median(np.abs(s_nl))))) | rows.is_eq \
+            | (zs[ng:] != 0.0)
+        work = np.concatenate([np.ones(ng, bool), near])
+        Jr = J_.tocsr()
+        for _ in range(20):
+            idx = np.flatnonzero(work)
+            nl_idx = idx[idx >= ng] - ng
+            R = sp.vstack([C_gen, Jr[nl_idx]], format="csr") if ng else Jr[nl_idx]
+            d, zw, zeta, _ = solve_separable_qp(g_, Dk, cons.lb - x, cons.ub - x, R, s_all[idx], lo_all[idx],
+                                                hi_all[idx], tol=max(1e-13, min(1e-9, pg_tol)))
+            out = np.flatnonzero(~near)
+            viol = (Jr[out] @ d) - s_nl[out] > 1e-12 * (1.0 + np.abs(s_nl[out])) if len(out) else np.zeros(0, bool)
+            if not viol.any():
+                break
+            near[out[viol]] = True
+            work = np.concatenate([np.ones(ng, bool), near])
+        zs = np.zeros(ng + m_nl)
+        zs[idx] = zw
+        zl = np.zeros(m_lin)
+        zl[gen] = zs[: len(gen)]
+        iu, il = cons._iu, cons._il
+        su, sl = blocks["upper"][0], blocks["lower"][0]
+        zl[su : su + len(iu)] = np.maximum(zeta[iu], 0.0)
+        zl[sl : sl + len(il)] = np.maximum(-zeta[il], 0.0)
+        return np.concatenate([zl, zs[len(gen):]]), d
+
+    class _Switch(Exception):
+        pass
+
     def solve_qp(g_, J_, s_nl, mu_, z0, pg_tol, h0, U, K):
+        if diagonal:
+            return solve_qp_diag(g_, J_, s_nl, mu_, pg_tol)
         Cf = sp.vstack([C, J_], format="csr") if m_lin else J_
         CTf = Cf.T.tocsr()
         s = np.concatenate([rhs - C @ x, s_nl])
         lo = np.concatenate([lin_lo, mu_ * nl_lo_unit])
         hi = np.concatenate([lin_hi, np.full(m_nl, mu_)])
-        res = solve_dual(g_, Cf, CTf, s, 0, h0, U, K, z0, pg_tol, memory=dual_memory, lo=lo, hi=hi)
+        res = solve_dual(g_, Cf, CTf, s, 0, h0, U, K, z0, pg_tol, memory=dual_memory, lo=lo, hi=hi,
+                         max_iter=AUTO_DUAL_MAX_ITER if auto else 20000)
+        if auto and res.pg_norm > 1e3 * pg_tol:
+            raise _Switch  # the dual of the L-BFGS subproblem is too hard: switch to the diagonal metric
         d = res.d
         if eq_proj is not None:
             d = eq_proj(d, s[n_ineq:m_lin])
@@ -209,18 +282,27 @@ def minimize_nl(
     while nit < max_iter:
         nit += 1
         h0, U, K = Bk.inverse_factors()
+        if diagonal:
+            Dk = Bk.diag()
+            Dk = sigma * np.maximum(Dk, 1e-3 * max(float(np.median(Dk)), 1e-300))
         pg_tol = feas_tol if decrel is None else max(feas_tol, dual_rtol * min(1.0, decrel))
         prev = None  # the solution before the last increase of mu
         for _ in range(12):  # penalty steering and dual accuracy
-            z, d = solve_qp(g, J, -c, mu, z, pg_tol, h0, U, K)
+            try:
+                z, d = solve_qp(g, J, -c, mu, z, pg_tol, h0, U, K)
+            except _Switch:
+                diagonal, auto = True, False
+                Dk = sigma * np.maximum(Bk.diag(), 1e-3 * max(float(np.median(Bk.diag())), 1e-300))
+                z, d = solve_qp(g, J, -c, mu, z, pg_tol, h0, U, K)
             amax = ratio(d)
             w = z[m_lin:]
             aw = np.abs(w)
             rho_k = aw.copy() if rho is None else np.maximum(aw, 0.5 * (rho + aw))
+            rho_k = np.maximum(rho_k, RHO_FLOOR * mu)  # zero weights would let the violation grow freely
             c_lin = c + J @ d
             vlin_vec = rows.viol(c_lin)
             v_lin = float(np.sum(vlin_vec))
-            Bd = Bk.B_mul(d)
+            Bd = Dk * d if diagonal else Bk.B_mul(d)
             model_dec = -(g @ d) - 0.5 * d @ Bd
             gain = float(rho_k @ (vvec - vlin_vec))  # weighted reduction of the linearised violation
             slope = float(g @ d) - gain  # upper bound of the directional derivative of the merit
@@ -248,10 +330,16 @@ def minimize_nl(
         v = float(np.sum(vvec))
         maxcv = rows.linf(c)
         small = max(-slope, dec) <= tol * (1.0 + abs(f)) or np.linalg.norm(d) <= 1e-14 * (1 + np.linalg.norm(x))
+        if diagonal and (slope >= 0.0 or dec < 0.0) and sigma < 1e6:
+            sigma = min(10.0 * sigma, 1e6)  # inaccurate dual: damp the metric and solve again
+            continue
         if small and (maxcv <= cons_tol or v_lin >= 0.5 * v):
             status = 0 if maxcv <= cons_tol else 6
             break
         if slope >= 0.0 or amax < 1e-12:
+            if diagonal and sigma < 1e6:  # damp the metric: shorter steps, better conditioned dual
+                sigma = min(10.0 * sigma, 1e6)
+                continue
             status = 2 if maxcv <= cons_tol else 6
             break
 
@@ -271,10 +359,14 @@ def minimize_nl(
             if phin <= phi + 1e-4 * alpha * slope + 1e-15 * abs(phi):
                 accepted = True
                 break
-            if not tried_soc and alpha == amax and amax == 1.0 and m_nl and nfev < max_eval:
+            if (not tried_soc and alpha == amax and amax == 1.0 and m_nl and nfev < max_eval
+                    and np.all(np.isfinite(cn))):
                 tried_soc = True  # second-order correction: shift the linearisation by c(x+d) - c - J d
-                _, d2 = solve_qp(g, J, -(cn - J @ d), mu, z, pg_tol, h0, U, K)
-                if ratio(d2) >= 1.0 - 1e-12:
+                try:
+                    _, d2 = solve_qp(g, J, -(cn - J @ d), mu, z, pg_tol, h0, U, K)
+                except _Switch:
+                    d2 = None
+                if d2 is not None and ratio(d2) >= 1.0 - 1e-12:
                     xs = cons.polish(x + d2, 0.1 * feas_tol)
                     fs, cs = values(xs)
                     phis = merit(fs, cs)
@@ -289,8 +381,16 @@ def minimize_nl(
             else:
                 alpha *= 0.1
         if not accepted:
+            if diagonal and nfev < max_eval and sigma < 1e6:
+                sigma = min(10.0 * sigma, 1e6)
+                continue
             status = 1 if nfev >= max_eval else 2
             break
+        if diagonal:
+            if alpha == 1.0 and phi - phin >= 0.5 * dec:
+                sigma = max(0.5 * sigma, 1e-6)
+            elif alpha < 1.0 or phi - phin < 0.1 * dec:
+                sigma = min(2.0 * sigma, 1e6)
         gn, Jn = derivatives(xn)
         w = z[m_lin:]
         y = (gn - g) + (Jn.T @ w - J.T @ w if m_nl else 0.0)
@@ -310,5 +410,5 @@ def minimize_nl(
     return OptimizeResult(
         x=x, fun=f, jac=g, nfev=nfev, njev=njev, nit=nit, status=status, message=STATUS_MESSAGES_NL[status],
         success=status == 0, maxcv=max(cons.violation(x), rows.linf(c)), decrement=dec, penalty=mu,
-        multipliers=mult, history=history,
+        multipliers=mult, history=history, subproblem="diagonal" if diagonal else "lbfgs",
     )

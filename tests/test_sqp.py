@@ -143,3 +143,69 @@ def test_nonlinear_constraint_needs_jac():
     con = NonlinearConstraint(lambda x: x @ x, -np.inf, 1.0)
     with pytest.raises(ValueError, match="callable jac"):
         polyqn.minimize(lambda x: x @ x, np.ones(2), lambda x: 2 * x, constraints=con)
+
+
+@pytest.mark.parametrize("x0", [[1.0, 5.0, 5.0, 1.0], [2.0, 2.0, 2.0, 2.0]])
+def test_hs071_diagonal(x0):
+    f, g, cons = hs071()
+    res = polyqn.minimize(f, x0, g, bounds=[(1, 5)] * 4, constraints=cons, subproblem="diagonal", max_eval=500)
+    assert res.success, res.message
+    assert res.subproblem == "diagonal"
+    assert res.fun == pytest.approx(17.0140173, rel=1e-7)
+    assert res.maxcv <= 1e-8
+
+
+def test_separable_qp_against_slsqp():
+    """The interior point for the separable subproblem, with plain, elastic and equality rows."""
+    from polyqn._dual import solve_separable_qp
+
+    rng = np.random.default_rng(3)
+    n, m = 10, 16  # more rows than variables
+    g, D = rng.normal(size=n), rng.uniform(0.5, 2.0, n)
+    lo_d, hi_d = -rng.uniform(0.1, 1.0, n), rng.uniform(0.1, 1.0, n)
+    lo_d[0], hi_d[1] = -np.inf, np.inf
+    R, s = rng.normal(size=(m, n)), 0.3 * rng.normal(size=m) + 0.2
+    mu = 0.7
+    lo = np.r_[np.zeros(6), np.zeros(8), -mu * np.ones(2)]
+    hi = np.r_[np.full(6, np.inf), mu * np.ones(8), mu * np.ones(2)]
+    d, z, zeta, _ = solve_separable_qp(g, D, lo_d, hi_d, sp.csr_matrix(R), s, lo, hi, tol=1e-12)
+
+    def q(x):
+        r = R @ x - s
+        return g @ x + 0.5 * x @ (D * x) + mu * np.maximum(r[6:14], 0).sum() + mu * np.abs(r[14:]).sum()
+
+    assert np.all(R[:6] @ d <= s[:6] + 1e-9) and np.all(d >= lo_d - 1e-12) and np.all(d <= hi_d + 1e-12)
+    assert np.all(z >= lo - 1e-9) and np.all(z <= hi + 1e-9)
+    # stationarity of the Lagrangian, with the bound multipliers
+    assert np.linalg.norm(g + D * d + R.T @ z + zeta) <= 1e-8
+    # no feasible random perturbation does better
+    for _ in range(200):
+        x = np.clip(d + 1e-3 * rng.normal(size=n), lo_d, hi_d)
+        if np.all(R[:6] @ x <= s[:6]):
+            assert q(x) >= q(d) - 1e-10
+
+
+@pytest.mark.parametrize("subproblem", ["lbfgs", "diagonal", "switch"])
+def test_degenerate_more_constraints_than_variables(monkeypatch, subproblem):
+    """Many more nonlinear constraints than variables, all variables free and 6 rows active."""
+    import polyqn._dual as D
+    import polyqn._sqp as S
+
+    n = 6
+    rng = np.random.default_rng(0)
+    A = rng.uniform(0.5, 1.5, (40, n))
+    # minimise sum(x) with 40 constraints 1/(A x) <= 1: the solution is that of A x >= 1
+    con = NonlinearConstraint(lambda x: 1.0 / (A @ x), -np.inf, 1.0, jac=lambda x: -A / (A @ x)[:, None] ** 2)
+    ref = scipy_minimize(np.sum, np.ones(n), jac=lambda x: np.ones(n), bounds=[(0, 1)] * n, method="SLSQP",
+                         constraints=[{"type": "ineq", "fun": lambda x: A @ x - 1, "jac": lambda x: A}],
+                         options={"ftol": 1e-14})
+    if subproblem == "switch":  # a failing L-BFGS dual makes 'auto' switch to the diagonal metric
+        monkeypatch.setattr(D, "DENSE_MAX_ROWS", 0)
+        monkeypatch.setattr(S, "AUTO_DUAL_MAX_ITER", 1)
+    with np.errstate(divide="ignore"):
+        res = polyqn.minimize(np.sum, np.ones(n), lambda x: np.ones(n), bounds=[(0, 1)] * n, constraints=con,
+                              max_eval=500, subproblem="auto" if subproblem == "switch" else subproblem)
+    assert res.success, res.message
+    assert res.subproblem == ("diagonal" if subproblem == "switch" else subproblem)
+    assert res.fun == pytest.approx(ref.fun, rel=1e-8)
+    assert res.maxcv <= 1e-8

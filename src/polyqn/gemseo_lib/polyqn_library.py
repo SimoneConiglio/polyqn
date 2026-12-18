@@ -133,6 +133,7 @@ class PolyQNLibrary(BaseOptimizationLibrary[PolyQN_Settings]):
             jac=grad,
             constraints=nonlinear,
             cons_tol=settings.cons_tol,
+            subproblem=settings.subproblem,
             A_ub=A_ub,
             b_ub=b_ub,
             A_eq=A_eq,
