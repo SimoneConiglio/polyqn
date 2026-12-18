@@ -47,9 +47,11 @@ DENSE_MAX_ROWS = 1500
 DENSE_MAX_WORK = 5e7
 DENSE_SHIFT = 1e-13
 """... provided that ``nnz(C) * m`` (the cost of forming ``C C^T``) stays below this."""
-IP_MATFREE_ROWS = 1500
+IP_MATFREE_ROWS = 500
 """Interior point: with more rows than this in the Newton system (dense rows), the system is solved by
 preconditioned conjugate gradients with products by ``R`` and ``R^T`` instead of being formed."""
+IP_PRECOND_ROWS = 800
+"""Matrix-free interior point: the largest block of near-active rows factorised for the preconditioner."""
 IP_STATS = {"cg_iter": 0, "systems": 0}
 
 
@@ -324,14 +326,14 @@ def _chol_solve(cf, M, b):
     return cho_solve(cf, b, check_finite=False)
 
 
-def _pcg(matvec, b, pre, rtol, max_iter=1000):
+def _pcg(matvec, b, pre, rtol, max_iter=1000):  # pre: a function
     """Preconditioned conjugate gradients from zero; stops at ||r|| <= rtol ||b||."""
     x = np.zeros_like(b)
     r = b.copy()
     bn = np.linalg.norm(b)
     if bn == 0.0:
         return x
-    y = pre * r
+    y = pre(r)
     p = y.copy()
     ry = r @ y
     for k in range(max_iter):
@@ -344,7 +346,7 @@ def _pcg(matvec, b, pre, rtol, max_iter=1000):
         r -= a * Ap
         if np.linalg.norm(r) <= rtol * bn:
             break
-        y = pre * r
+        y = pre(r)
         ry_new = r @ y
         p = y + (ry_new / ry) * p
         ry = ry_new
@@ -450,12 +452,35 @@ def solve_separable_qp(g, D, lo_d, hi_d, R, s, lo, hi, tol=1e-10, max_iter=100, 
         if m == 0:
             return None, Sinv
         if matfree and not formed_from_now[0]:
-            # preconditioned conjugate gradients on R S^-1 R^T + E (Jacobi preconditioner)
-            diagM = R2 @ Si + E
+            # preconditioned conjugate gradients on R S^-1 R^T + E. Preconditioner: exact on the rows
+            # where E does not dominate (near-active, the ill-conditioned part), at most IP_PRECOND_ROWS
+            # of them, diagonal on the others
+            dRSR = R2 @ Si
             if lowrank:
                 T = Rm @ SiW
-                diagM += np.einsum("ij,ij->i", T @ Clu, T)
-            pre = 1.0 / np.maximum(diagM, 1e-300)
+                dRSR += np.einsum("ij,ij->i", T @ Clu, T)
+            diagM = dRSR + E
+            ratio = E / np.maximum(dRSR, 1e-300)
+            A = np.flatnonzero(ratio < 10.0)
+            if A.size > IP_PRECOND_ROWS:
+                A = A[np.argsort(ratio[A])[:IP_PRECOND_ROWS]]
+            dinv = 1.0 / np.maximum(diagM, 1e-300)
+            cfA = None
+            if A.size:
+                RA = Rm[A]
+                MA = _syrk(RA * np.sqrt(Si))
+                if lowrank:
+                    TA = T[A]
+                    MA += TA @ (Clu @ TA.T)
+                    MA = 0.5 * (MA + MA.T)
+                MA[np.diag_indices(A.size)] += E[A] + 1e-14 * max(np.trace(MA) / A.size, 1e-300)
+                cfA = _chol(MA)
+
+            def pre(r):
+                y = dinv * r
+                if A.size:
+                    y[A] = _chol_solve(cfA, MA, r[A])
+                return y
 
             def matvec(v):
                 return Rm @ Sinv(RT @ v) + E * v
@@ -463,7 +488,7 @@ def solve_separable_qp(g, D, lo_d, hi_d, R, s, lo, hi, tol=1e-10, max_iter=100, 
             def solve(rd, rrow):
                 b = Rm @ Sinv(rd) + rrow
                 x, k = _pcg(matvec, b, pre, cg_rtol)
-                if k > max(50, m // 4):
+                if k > 100:
                     formed_from_now[0] = True  # conjugate gradients too slow here: form the matrix
                 return x
 

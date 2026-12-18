@@ -96,16 +96,32 @@ class NonlinearRows:
             out += [c[iu] - u, l - c[il]]
         return np.concatenate(out) if out else np.zeros(0)
 
-    def jacobian(self, x: np.ndarray) -> sp.csr_matrix:
+    def jacobian(self, x: np.ndarray):
+        """The Jacobian of the rows: a CSR matrix, or a dense array when every block is given dense
+        and at least 30 % full (converting a dense Jacobian of local constraints to CSR and back
+        costs more than its products)."""
         blocks = []
         n = len(x)
+        dense = True
         for con, iu, il, _, _ in self.items:
             J = con.jac(x)
-            J = sp.csr_matrix(J, dtype=float) if sp.issparse(J) else sp.csr_matrix(np.atleast_2d(np.asarray(J, float)))
+            if sp.issparse(J):
+                J = sp.csr_matrix(J, dtype=float)
+                dense = False
+            else:
+                J = np.atleast_2d(np.asarray(J, float))
+                if np.count_nonzero(J) < 0.3 * J.size:
+                    J = sp.csr_matrix(J)
+                    dense = False
             if J.shape[1] != n:
-                J = J.reshape((-1, n)).tocsr()
+                J = J.reshape((-1, n))
+                J = J.tocsr() if sp.issparse(J) else J
             blocks += [J[iu], -J[il]]
-        return sp.vstack(blocks, format="csr") if blocks else sp.csr_matrix((0, n))
+        if not blocks:
+            return sp.csr_matrix((0, n))
+        if dense:
+            return np.vstack(blocks)
+        return sp.vstack([sp.csr_matrix(b) for b in blocks], format="csr")
 
     def viol(self, c: np.ndarray) -> np.ndarray:
         """The violation of each row."""
@@ -198,7 +214,8 @@ def minimize_nl(
     lin_hi = np.full(m_lin, np.inf)
     nl_lo_unit = np.where(rows.is_eq, -1.0, 0.0)
 
-    row_norms = np.sqrt(np.asarray(J.multiply(J).sum(axis=1)).ravel()) if m_nl else np.zeros(0)
+    row_norms = (np.sqrt(np.asarray((J.multiply(J) if sp.issparse(J) else J * J).sum(axis=1)).ravel())
+                 if m_nl else np.zeros(0))
     gnorm = np.linalg.norm(g)
     if penalty is None:
         ref = np.median(row_norms[row_norms > 0]) if np.any(row_norms > 0) else 1.0
@@ -259,11 +276,15 @@ def minimize_nl(
         near = (s_nl <= WORKING_SET_MARGIN * max(1.0, float(np.median(np.abs(s_nl))))) | rows.is_eq \
             | (zs[ng:] != 0.0)
         work = np.concatenate([np.ones(ng, bool), near])
-        Jr = J_.tocsr()
+        Jr = J_.tocsr() if sp.issparse(J_) else J_
         for _ in range(20):
             idx = np.flatnonzero(work)
             nl_idx = idx[idx >= ng] - ng
-            R = sp.vstack([C_gen, Jr[nl_idx]], format="csr") if ng else Jr[nl_idx]
+            if ng:
+                R = sp.vstack([C_gen, sp.csr_matrix(Jr[nl_idx])], format="csr") if sp.issparse(Jr) \
+                    else np.vstack([C_gen.toarray(), Jr[nl_idx]])
+            else:
+                R = Jr[nl_idx]
             tol_ip = max(1e-13, min(1e-9, pg_tol))
             d, zw, zeta, _, ok = solve_separable_qp(g_, Dk, cons.lb - x, cons.ub - x, R, s_all[idx], lo_all[idx],
                                                     hi_all[idx], tol=tol_ip, W=Wk, Mi=Mik)
@@ -295,6 +316,7 @@ def minimize_nl(
     def solve_qp(g_, J_, s_nl, mu_, z0, pg_tol, h0, U, K):
         if diagonal:
             return solve_qp_diag(g_, J_, s_nl, mu_, pg_tol)
+        J_ = J_ if sp.issparse(J_) else sp.csr_matrix(J_)
         Cf = sp.vstack([C, J_], format="csr") if m_lin else J_
         CTf = Cf.T.tocsr()
         s = np.concatenate([rhs - C @ x, s_nl])

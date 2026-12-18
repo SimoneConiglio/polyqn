@@ -189,13 +189,14 @@ L-BFGS matrix, and :math:`E` is the diagonal of the slacks. The inverse is appli
 Sherman–Morrison–Woodbury formula, and the matrix stays positive definite however degenerate the
 subproblem is. An interior point converges in 20–40 iterations whatever the active set.
 
-With more than 1 500 rows in the system, it is not formed: it is solved by conjugate gradients
-preconditioned by its diagonal, with one product by :math:`R` and one by :math:`R^\top` per iteration,
-to a relative tolerance tied to the interior-point residual (:math:`10^{-6}` down to :math:`10^{-10}`).
-Forming it costs :math:`O(m^2 n)` per interior-point iteration, against :math:`O(k\,m n)` for
-:math:`k` conjugate-gradient iterations (16 to 70 on the L-bracket). In serial, the dense product is
-efficient enough that the break-even is around 1 000–1 500 rows. If the conjugate gradients need more than
-:math:`\max(50, m/4)` iterations, the rest of that subproblem forms the matrix.
+With more than 500 rows in the system, it is not formed. It is solved by conjugate gradients with one
+product by :math:`R` and one by :math:`R^\top` per iteration, to a relative tolerance tied to the
+interior-point residual (:math:`10^{-6}` down to :math:`10^{-10}`). The preconditioner is exact on
+the rows where :math:`E` does not dominate the diagonal of :math:`R\,S^{-1}R^\top`: the near-active
+rows, which carry the ill-conditioning (at most 800 of them, factorised by Cholesky). It is diagonal on
+the others. On the L-bracket this takes 6–8 conjugate-gradient iterations per system. Forming the system
+costs :math:`O(m^2 n)` per interior-point iteration, against :math:`O(k\,m n + |A|^2 n)` here. If the
+conjugate gradients need more than 100 iterations, the rest of that subproblem forms the matrix.
 
 Only nonlinear rows close to activity (:math:`c_i \ge -0.25`, relative to the median :math:`|c|`) or
 with a nonzero multiplier enter the system. The others are checked after the solve and added back if
@@ -241,5 +242,5 @@ Limitations
 - Like any quasi-Newton method, it finds local solutions of nonconvex problems.
 - The Jacobian of the local constraints is still computed and stored (:math:`m` adjoint solves and
   :math:`8mn` bytes per iteration); only the interior-point systems avoid forming :math:`m \times m`
-  matrices beyond 1 500 rows.
+  matrices beyond 500 rows.
 - Line searches on the :math:`\ell_1` merit are slow to restore feasibility from a far infeasible start.
