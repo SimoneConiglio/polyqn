@@ -47,6 +47,10 @@ DENSE_MAX_ROWS = 1500
 DENSE_MAX_WORK = 5e7
 DENSE_SHIFT = 1e-13
 """... provided that ``nnz(C) * m`` (the cost of forming ``C C^T``) stays below this."""
+IP_MATFREE_ROWS = 1500
+"""Interior point: with more rows than this in the Newton system (dense rows), the system is solved by
+preconditioned conjugate gradients with products by ``R`` and ``R^T`` instead of being formed."""
+IP_STATS = {"cg_iter": 0, "systems": 0}
 
 
 @dataclass
@@ -320,6 +324,35 @@ def _chol_solve(cf, M, b):
     return cho_solve(cf, b, check_finite=False)
 
 
+def _pcg(matvec, b, pre, rtol, max_iter=1000):
+    """Preconditioned conjugate gradients from zero; stops at ||r|| <= rtol ||b||."""
+    x = np.zeros_like(b)
+    r = b.copy()
+    bn = np.linalg.norm(b)
+    if bn == 0.0:
+        return x
+    y = pre * r
+    p = y.copy()
+    ry = r @ y
+    for k in range(max_iter):
+        Ap = matvec(p)
+        pAp = p @ Ap
+        if pAp <= 0.0:
+            break
+        a = ry / pAp
+        x += a * p
+        r -= a * Ap
+        if np.linalg.norm(r) <= rtol * bn:
+            break
+        y = pre * r
+        ry_new = r @ y
+        p = y + (ry_new / ry) * p
+        ry = ry_new
+    IP_STATS["cg_iter"] += k + 1
+    IP_STATS["systems"] += 1
+    return x, k + 1
+
+
 def _dense_or_sparse(R):
     if sp.issparse(R):
         m, n = R.shape
@@ -329,7 +362,8 @@ def _dense_or_sparse(R):
     return np.asarray(R), True
 
 
-def solve_separable_qp(g, D, lo_d, hi_d, R, s, lo, hi, tol=1e-10, max_iter=100, verbose=False, W=None, Mi=None):
+def solve_separable_qp(g, D, lo_d, hi_d, R, s, lo, hi, tol=1e-10, max_iter=100, verbose=False, W=None, Mi=None,
+                       matfree=None):
     r"""Primal-dual interior point for the subproblem with a diagonal metric.
 
     The subproblem has the diagonal curvature ``D``, the bounds ``lo_d <= d <= hi_d`` and rows ``R d``
@@ -390,6 +424,11 @@ def solve_separable_qp(g, D, lo_d, hi_d, R, s, lo, hi, tol=1e-10, max_iter=100, 
             Rm, dense = Rm.toarray(), True
             RT = Rm.T
 
+    if matfree is None:
+        matfree = dense and m > IP_MATFREE_ROWS
+    R2 = Rm * Rm if (matfree and m) else None
+    formed_from_now = [False]
+
     def B_mul(v):
         out = D * v
         return out - W @ (Mi @ (W.T @ v)) if lowrank else out
@@ -410,6 +449,25 @@ def solve_separable_qp(g, D, lo_d, hi_d, R, s, lo, hi, tol=1e-10, max_iter=100, 
                 return Si * v
         if m == 0:
             return None, Sinv
+        if matfree and not formed_from_now[0]:
+            # preconditioned conjugate gradients on R S^-1 R^T + E (Jacobi preconditioner)
+            diagM = R2 @ Si + E
+            if lowrank:
+                T = Rm @ SiW
+                diagM += np.einsum("ij,ij->i", T @ Clu, T)
+            pre = 1.0 / np.maximum(diagM, 1e-300)
+
+            def matvec(v):
+                return Rm @ Sinv(RT @ v) + E * v
+
+            def solve(rd, rrow):
+                b = Rm @ Sinv(rd) + rrow
+                x, k = _pcg(matvec, b, pre, cg_rtol)
+                if k > max(50, m // 4):
+                    formed_from_now[0] = True  # conjugate gradients too slow here: form the matrix
+                return x
+
+            return solve, Sinv
         if dense:
             if m > n and np.all(E > 0):
                 # Woodbury: (R S^-1 R^T + E)^-1 = E^-1 - E^-1 R (S + R^T E^-1 R)^-1 R^T E^-1
@@ -462,6 +520,7 @@ def solve_separable_qp(g, D, lo_d, hi_d, R, s, lo, hi, tol=1e-10, max_iter=100, 
             break
         Sig = D + np.where(hasl, zl / sl, 0.0) + np.where(hasu, zu / su, 0.0)
         E = np.where(hasp, pp / pip, 0.0) + np.where(hasq, qq / piq, 0.0)
+        cg_rtol = max(1e-10, min(1e-6, 1e-3 * err / max(scale, 1e-300)))
         kkt, Sinv = factor_kkt(Sig, E)
 
         def direction(cl, cu, cp, cq):
