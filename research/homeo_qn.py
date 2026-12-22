@@ -34,7 +34,21 @@ from polyqn import CompactLBFGS  # noqa: E402
 
 
 def homeo_qn(prob, keep_act=True, memory=10, max_eval=2000, gtol=1e-8, ftol=1e-9, eps_act=1e-2, pull=1e-3,
-             verbose=False):
+             verbose=False, box_radius=1e3):
+    # The map needs a bounded polytope: variables without a finite bound get an artificial one at
+    # box_radius * (1 + |x0|_inf) from x0 (reported in the result when it is active at the end).
+    import copy
+
+    lb0, ub0 = np.asarray(prob.lb, float), np.asarray(prob.ub, float)
+    if (prob.A_ub is None or prob.A_ub.shape[0] == 0) and not (np.isfinite(lb0).any() or np.isfinite(ub0).any()):
+        return _free_qn(prob, memory=memory, max_eval=max_eval, ftol=1e-12)
+    R = box_radius * (1.0 + np.abs(prob.x0).max())
+    art_lb, art_ub = ~np.isfinite(lb0), ~np.isfinite(ub0)
+    if art_lb.any() or art_ub.any():
+        orig = prob
+        prob = copy.copy(prob)
+        prob.lb = np.where(art_lb, orig.x0 - R, lb0)
+        prob.ub = np.where(art_ub, orig.x0 + R, ub0)
     A, b, xp, Z = as_polytope(prob)
     lift = (lambda y: xp + Z @ y) if Z is not None else (lambda y: y)
     y0 = np.linalg.lstsq(Z, prob.x0 - xp, rcond=None)[0] if Z is not None else prob.x0.astype(float).copy()
@@ -124,8 +138,9 @@ def homeo_qn(prob, keep_act=True, memory=10, max_eval=2000, gtol=1e-8, ftol=1e-9
             msg = "small decrease"
             break
     x = lift(y)
+    art = bool(np.any(art_lb & (x <= prob.lb + 1e-6 * R)) or np.any(art_ub & (x >= prob.ub - 1e-6 * R)))
     return dict(x=x, f=f, nfev=nf[0], nit=it, viol=prob.violation(x), time=time.time() - t0, msg=msg,
-                hist=hist, newton=cm.newton_total)
+                hist=hist, newton=cm.newton_total, artificial_bound_active=art)
 
 
 def _active_step(ql, g, A, act, s, eps_s=None, rounds=12):
@@ -157,8 +172,54 @@ def _tangent_step(ql, g, Aa, sa=None, return_z=False):
         return -ql.H_mul(g)
     Hg = ql.H_mul(g)
     k = Aa.shape[0]
-    op = spla.LinearOperator((k, k), matvec=lambda z: Aa @ ql.H_mul(Aa.T @ z), dtype=float)
+    tau = 1e-12 * ql.H_mul(np.ones(Aa.shape[1]) / np.sqrt(Aa.shape[1])).__abs__().max() * \
+        float(abs(Aa).power(2).sum(axis=1).max() if sp.issparse(Aa) else (Aa**2).sum(axis=1).max())
+    op = spla.LinearOperator((k, k), matvec=lambda z: Aa @ ql.H_mul(Aa.T @ z) + tau * z, dtype=float)
     rhs = -(Aa @ Hg) - sa
     z, _ = spla.cg(op, rhs, rtol=1e-10, maxiter=10 * k + 50)
     d = -(Hg + ql.H_mul(Aa.T @ z))
     return (d, z) if return_z else d
+
+
+def _free_qn(prob, memory=10, max_eval=2000, ftol=1e-9):
+    """Equalities only: L-BFGS with an Armijo search in y, x = x_p + Z y."""
+    from center_map import _eq_only
+
+    xp, Z = _eq_only(prob)
+    lift = (lambda y: xp + Z @ y) if Z is not None else (lambda y: y)
+    y = np.linalg.lstsq(Z, prob.x0 - xp, rcond=None)[0] if Z is not None else prob.x0.astype(float).copy()
+    t0, nf, hist = time.time(), [0], []
+
+    def fg(y):
+        f, g = prob.fg(lift(y))
+        nf[0] += 1
+        hist.append(f)
+        return f, (Z.T @ g if Z is not None else g)
+
+    f, g = fg(y)
+    ql = CompactLBFGS(len(y), memory=memory, gamma=max(np.linalg.norm(g), 1e-12))
+    msg = "max evaluations"
+    while nf[0] < max_eval:
+        d = -ql.H_mul(g)
+        if -(g @ d) <= 1e-14 * (1.0 + abs(f)):
+            msg = "small decrement"
+            break
+        a = 1.0
+        for _ in range(30):
+            y1 = y + a * d
+            f1, g1 = fg(y1)
+            if f1 <= f + 1e-4 * a * (g @ d):
+                break
+            a *= 0.5
+        else:
+            msg = "line search failed"
+            break
+        ql.update(y1 - y, g1 - g)
+        small = abs(f - f1) <= ftol * (1.0 + abs(f))
+        y, f, g = y1, f1, g1
+        if small:
+            msg = "small decrease"
+            break
+    x = lift(y)
+    return dict(x=x, f=f, nfev=nf[0], nit=nf[0], viol=prob.violation(x), time=time.time() - t0, msg=msg,
+                hist=hist, newton=0, artificial_bound_active=False)

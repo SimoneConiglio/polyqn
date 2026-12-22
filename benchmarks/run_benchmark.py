@@ -88,6 +88,9 @@ def _child(p, solver, x_start, max_iter, max_time, log_path):
     configure_logger(level=logging.ERROR)
     logging.getLogger("gemseo").setLevel(logging.ERROR)
     log = _FileLog(log_path)
+    if solver == "HomeoQN":  # research solver (research/homeo_qn.py), run directly, same logging
+        _child_homeo(p, x_start, max_iter, log, log_path)
+        return
     dense = p.n * max(p.m, 1) <= 4_000_000
     pb = gemseo_problem(p, x_start, log, dense)
     settings = dict(max_iter=max_iter, max_time=max_time, ftol_rel=1e-14, ftol_abs=1e-14,
@@ -96,6 +99,34 @@ def _child(p, solver, x_start, max_iter, max_time, log_path):
     try:
         execute_algo(pb, algo_name=solver, **settings)
     except Exception as exc:  # a failing solver is recorded, not fatal
+        status = f"error: {type(exc).__name__}: {exc}"[:300]
+    with open(log_path + ".status", "w") as fh:
+        fh.write(status)
+
+
+def _child_homeo(p, x_start, max_iter, log, log_path):
+    import copy
+
+    sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "research"))
+    from homeo_qn import homeo_qn
+
+    t0 = [None]
+
+    def fg(x):
+        if t0[0] is None:
+            t0[0] = time.perf_counter()
+        f, g = p.fg(x)
+        log.append((float(f), p.violation(x), time.perf_counter() - t0[0], p.violation(x, relative=False)))
+        return f, g
+
+    q = copy.copy(p)
+    q.fg, q.x0 = fg, np.clip(x_start, p.lb, p.ub)
+    status = "ok"
+    try:
+        r = homeo_qn(q, max_eval=max_iter)
+        if r["artificial_bound_active"]:
+            status = "ok (artificial bound active)"
+    except Exception as exc:
         status = f"error: {type(exc).__name__}: {exc}"[:300]
     with open(log_path + ".status", "w") as fh:
         fh.write(status)
