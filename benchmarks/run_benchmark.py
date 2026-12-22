@@ -217,9 +217,14 @@ def main(argv=None):
     os.makedirs(os.path.dirname(os.path.abspath(args.out)), exist_ok=True)
     for p in problems_for(args):
         entry = results.setdefault(p.name, {"n": p.n, "m": p.m, "solvers": {}, "info": p.info})
-        x_start = feasible_start(p)
-        entry["f_start"] = float(p.fg(x_start)[0])
-        entry["viol_start"] = p.violation(x_start)
+        try:
+            x_start = feasible_start(p)
+            entry["f_start"] = float(p.fg(x_start)[0])
+            entry["viol_start"] = p.violation(x_start)
+        except Exception as exc:  # the problem itself fails at the start: record and skip it
+            entry["start_error"] = f"{type(exc).__name__}: {exc}"[:200]
+            print(f"{p.name:10s} skipped: start evaluation failed ({entry['start_error'][:60]})", flush=True)
+            continue
         entry["violation_measure"] = "relative"
         entry["fstar"] = p.fstar
         max_iter = min(args.max_iter, args.budget * (p.n + 1))

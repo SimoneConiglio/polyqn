@@ -250,3 +250,32 @@ geometric-mean cost ratio is still in PolyQN's favour (0.73) because of two prob
 Power2, where HomeoQN reaches the optimum in about ten evaluations but does not stop: the
 violation plateaus around :math:`10^{-7}` and the merit line search keeps halving. The stopping
 test, not the step, is what remains to fix there.
+
+CUTEst (linearly constrained set)
+---------------------------------
+
+HomeoQN on the 129 linearly constrained S2MPJ/CUTEst problems with :math:`n\le 200` (budget
+:math:`100(n+1)` evaluations, 30 s), same starting points as the other solvers. Solved: the best
+feasible value within :math:`\tau\,|f_0-f^\star|` of the best value any solver found.
+
+=============  ======================  ======================  ======================
+solver         :math:`\tau=10^{-3}`    :math:`\tau=10^{-5}`    :math:`\tau=10^{-7}`
+=============  ======================  ======================  ======================
+PolyQN         116                     113                     97
+NLOPT_SLSQP    107                     106                     100
+SLSQP          106                     106                     99
+HomeoQN        91                      87                      78
+NLOPT_MMA      39                      36                      34
+=============  ======================  ======================  ======================
+
+On the 78 problems solved by both at :math:`10^{-5}`, HomeoQN and PolyQN cost the same (geometric-mean
+ratio 1.03; HomeoQN cheaper on 28, equal on 14). The gap in robustness has two causes, both in the map
+rather than in the method:
+
+* the inner Newton of the map fails on 25 problems (the LISWET family, QPBAND, the BLEND problems,
+  AVGAS, HS268, PENTAGON...), mostly degenerate polytopes with many nearly parallel faces;
+* about ten problems stop after one or two evaluations (AVION2, HS54, EXPFITB...), a stopping-test
+  issue at the start.
+
+Implicit equalities (fixed variables, rows tight on the whole polytope), which made 22 problems fail
+in the first run, are now detected and moved to the null space.

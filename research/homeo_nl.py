@@ -147,16 +147,19 @@ def homeo_nl(prob, cons, memory=10, max_eval=3000, ftol=1e-10, ctol=1e-7, eps_ac
         if np.abs(d).max() <= 1e-10 * (1.0 + np.abs(y).max()) and v.max(initial=0.0) <= ctol:
             msg = "small step"
             break
-        if v.max(initial=0.0) <= 1e-6 and abs(dphi) <= 1e-8 * (1.0 + abs(phi)):
+        if v.max(initial=0.0) <= 1e-6 and abs(dphi) <= 1e-7 * (1.0 + abs(phi)):
             msg = "converged (predicted decrease at round-off)"
             break
         dw = lam * (-(cm.A @ d)) if A is not None else None
-        alpha, accepted = 1.0, False
+        alpha, accepted, soc_done = 1.0, False, False
+        dcur, dwcur = d, dw
         for ls_it in range(30):
             if A is not None:
-                trial = evaluate(np.maximum(w + alpha * dw, 0.0))
+                w_try = np.maximum(w + alpha * dwcur, 0.0)
+                trial = evaluate(w_try)
             else:
-                trial = evaluate(None, y + alpha * d)
+                w_try = None
+                trial = evaluate(None, y + alpha * dcur)
             y1, lam1, s1, f1, g1, c1, J1, _ = trial
             m1 = merit(f1, c1)
             if m1 <= phi + 1e-4 * alpha * min(dphi, 0.0):
@@ -167,9 +170,24 @@ def homeo_nl(prob, cons, memory=10, max_eval=3000, ftol=1e-10, ctol=1e-7, eps_ac
             if m1 <= phi + 1e-13 * (1.0 + abs(phi)) and viol_of(c1).max(initial=0.0) < v.max(initial=0.0):
                 accepted = True
                 break
-            alpha *= 0.5
             if nf[0] >= max_eval:
                 break
+            if ls_it == 0 and not soc_done and act_nl.size:
+                # second-order correction (Maratos effect): restore the active nonlinear rows at the
+                # trial point with a minimum-norm step that keeps the active linear rows fixed
+                soc_done = True
+                rows, rhs = [], []
+                if A is not None and act.size:
+                    rows.append(cm.A[act])
+                    rhs.append(np.zeros(act.size))
+                rows.append(sp.csr_matrix(J[act_nl]))
+                rhs.append(-(c1[act_nl] - J[act_nl] @ (y1 - y) - c[act_nl]) - c[act_nl] - J[act_nl] @ d)
+                d2, _ = _solve(ql, np.zeros(n), sp.vstack(rows).tocsr(), np.concatenate(rhs))
+                if np.all(np.isfinite(d2)) and np.abs(d2).max() <= np.abs(d).max():
+                    dcur = d + d2
+                    dwcur = lam * (-(cm.A @ dcur)) if A is not None else None
+                    continue
+            alpha *= 0.5
         if not accepted:
             msg = "converged (no further decrease, feasible)" if v.max(initial=0.0) <= 1e-6 else "line search failed"
             break
@@ -183,8 +201,7 @@ def homeo_nl(prob, cons, memory=10, max_eval=3000, ftol=1e-10, ctol=1e-7, eps_ac
                   f"|act| {act.size}+{act_nl.size} alpha {alpha:.2g}")
         small = abs(phi - phi1) <= ftol * (1.0 + abs(phi)) and viol_of(c1).max(initial=0.0) <= ctol
         if A is not None:
-            wt = np.maximum(w + alpha * dw, 0.0)
-            w = wt / wt.sum()
+            w = w_try / w_try.sum()
         y, lam, s, f, g, c, J = y1, lam1, s1, f1, g1, c1, J1
         if small:
             msg = "small decrease"
