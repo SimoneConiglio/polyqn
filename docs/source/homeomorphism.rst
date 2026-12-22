@@ -215,3 +215,38 @@ Learning the curvature in :math:`x` is essential. With L-BFGS-B applied directly
 remapping is still exact and solves the HS problems, but it needs 86 evaluations at :math:`n = 100` and
 424 at :math:`n = 400`. The weight space is :math:`m`-dimensional and its fibres (Theorem 4) are
 flat directions, so a box-constrained quasi-Newton method learns little in it.
+
+Nonlinear constraints
+---------------------
+
+The linear constraints stay in the map; the nonlinear ones :math:`c_E(x)=0`, :math:`c_I(x)\le 0`
+enter the x-step through their linearisation, exactly as in an SQP method. The step solves
+
+.. math::
+
+   \min_d\ g^\top d + \tfrac12 d^\top B d\quad\text{s.t.}\quad a_i^\top d = s_i\ (i\in\mathcal A_{lin}),\qquad
+   c_j + \nabla c_j^\top d = 0\ (j\in E\cup\mathcal A_{nl}),
+
+with the same active-set rule for both kinds of rows. It is carried to the weights by the exact
+transport of Lemma 3, so the linear constraints remain satisfied at every trial point, and the
+line search is done on the :math:`\ell_1` merit :math:`f+\sum_j\rho_j|c_j|_+` with Powell's weights;
+:math:`B` is updated with differences of the Lagrangian gradient (the linear multipliers cancel,
+because the linear constraints are exact). Code: ``research/homeo_nl.py``.
+
+Experiment E1 of gemseo-nlp (14 Hock–Schittkowski problems and Power2, 10 starting points each,
+150 runs; cost = evaluations of :math:`f` plus :math:`\nabla f`):
+
+=========  ==========================  ======================
+solver     solved (:math:`10^{-6}`)    median cost (solved)
+=========  ==========================  ======================
+HomeoQN    150                         18
+PolyQN     150                         18
+SLSQP      150                         19
+IPOPT_LM   150                         24
+=========  ==========================  ======================
+
+Head to head with PolyQN, HomeoQN is cheaper on 77 runs, equal on 29 and dearer on 44. The
+geometric-mean cost ratio is still in PolyQN's favour (0.73) because of two problems, HS071 and
+Power2, where HomeoQN reaches the optimum in about ten evaluations but does not stop: the
+violation plateaus around :math:`10^{-7}` and the merit line search keeps halving. The stopping
+test, not the step, is what remains to fix there.
