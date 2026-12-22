@@ -19,6 +19,7 @@ is the L-BFGS step tangent to them.
 
 from __future__ import annotations
 
+import copy
 import sys
 import time
 from pathlib import Path
@@ -34,7 +35,26 @@ from polyqn import CompactLBFGS  # noqa: E402
 
 
 def homeo_qn(prob, keep_act=True, memory=10, max_eval=2000, gtol=1e-8, ftol=1e-9, eps_act=1e-2, pull=1e-3,
-             verbose=False, box_radius=1e3):
+             verbose=False, box_radius=10.0, max_box_radius=1e6):
+    """HomeoQN. When the polytope is unbounded, an artificial box of radius box_radius (1 + |x0|_inf)
+    is added; if it is active at the end, the run continues from there with a box 100 times wider
+    (up to max_box_radius). A tight box keeps the map well conditioned."""
+    nf_total, hist_all, t0 = 0, [], time.time()
+    q = prob
+    while True:
+        r = _homeo_qn(q, keep_act, memory, max_eval - nf_total, gtol, ftol, eps_act, pull, verbose, box_radius)
+        nf_total += r["nfev"]
+        hist_all += r["hist"]
+        if not r["artificial_bound_active"] or box_radius * 100 > max_box_radius or nf_total >= max_eval:
+            break
+        box_radius *= 100
+        q = copy.copy(prob)
+        q.x0 = r["x"]
+    r.update(nfev=nf_total, hist=hist_all, time=time.time() - t0)
+    return r
+
+
+def _homeo_qn(prob, keep_act, memory, max_eval, gtol, ftol, eps_act, pull, verbose, box_radius):
     # The map needs a bounded polytope: variables without a finite bound get an artificial one at
     # box_radius * (1 + |x0|_inf) from x0 (reported in the result when it is active at the end).
     import copy
@@ -44,9 +64,6 @@ def homeo_qn(prob, keep_act=True, memory=10, max_eval=2000, gtol=1e-8, ftol=1e-9
         return _free_qn(prob, memory=memory, max_eval=max_eval, ftol=1e-12)
     R = box_radius * (1.0 + np.abs(prob.x0).max())
     art_lb, art_ub = ~np.isfinite(lb0), ~np.isfinite(ub0)
-    if (art_lb.any() or art_ub.any()) and _is_bounded(prob):
-        art_lb[:] = False
-        art_ub[:] = False
     if art_lb.any() or art_ub.any():
         orig = prob
         prob = copy.copy(prob)
@@ -165,7 +182,26 @@ def _active_step(ql, g, A, act, s, eps_s=None, rounds=12):
         if keep.all() and cross.size == 0:
             return d, act
         act = np.union1d(act[keep], cross)
-    return d, act
+    if near.size == 0:
+        return d, act
+    # the add/release rule did not settle: solve the step's QP on the near faces exactly
+    return _dual_qp(ql, g, A, near, s, act, d)
+
+
+def _dual_qp(ql, g, A, near, s, act, d0):
+    """min g.d + 1/2 d.B d  s.t.  a_i.d <= s_i (i near), with PolyQN's dual solver (dense Cholesky
+    active set for moderate sizes, projected quasi-Newton otherwise)."""
+    from polyqn._dual import solve_dual
+
+    An = sp.csr_matrix(A[near])
+    sn = s[near]
+    h0, U, K = ql.inverse_factors()
+    z0 = np.zeros(near.size)
+    res = solve_dual(g, An, An.T.tocsr(), sn, near.size, h0, U, K, z0,
+                     pg_tol=1e-12 * (1.0 + np.abs(g).max()) * (1.0 + np.abs(sn).max()))
+    z = res.z
+    pos = near[z > 1e-12 * (1.0 + (z.max() if z.size else 0.0))]
+    return res.d, pos
 
 
 def _tangent_step(ql, g, Aa, sa=None, return_z=False):
@@ -264,9 +300,11 @@ def reduce_polytope(prob, tol=1e-9):
             r = int((sv > 1e-12 * sv[0]).sum())
             Z = Vt[r:].T
         else:
-            xp, Z = np.zeros(n), np.eye(n)
-        A = sp.csr_matrix(Ax @ Z)
+            xp, Z = np.zeros(n), None
+        A = sp.csr_matrix(Ax @ Z) if Z is not None else Ax.tocsr()
         b = bx - Ax @ xp
+        if Z is None:
+            Z = sp.identity(n, format="csr")  # only used below if implicit equalities appear
         m, k = A.shape
         nrm = np.sqrt(np.asarray(A.multiply(A).sum(axis=1)).ravel())
         zero = nrm <= 1e-14

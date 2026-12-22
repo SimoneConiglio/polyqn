@@ -279,3 +279,23 @@ rather than in the method:
 
 Implicit equalities (fixed variables, rows tight on the whole polytope), which made 22 problems fail
 in the first run, are now detected and moved to the null space.
+
+Robustness of the map (after this run, checked on synthetic copies of the failing geometries:
+third- and fourth-difference cones as in LISWET, banded rows as in QPBAND, a free 6-variable
+polytope with 15 rows; CUTEst not rerun yet). The failures had three causes, now removed:
+
+* *scale*: the artificial box on unbounded polytopes was at :math:`10^3(1+|x_0|_\infty)`, so slacks
+  ranged over 15 decades and :math:`b-Ax` lost its digits. The box is now at :math:`10(1+|x_0|_\infty)`
+  and widened a hundredfold, from the current point, whenever it is active at the end;
+* *the step's QP*: with nearly parallel faces the add/release rule did not settle and the map had to
+  bend a step crossing tens of faces. When it does not settle in 12 rounds, the QP on the near faces
+  is now solved exactly by PolyQN's dual solver;
+* *the inner Newton*: when the primal-dual Newton (and the continuation in the weights) fails, a
+  damped primal Newton on :math:`-\sum_i \hat w_i\log s_i` with backtracking takes over. It is
+  globally convergent (convex, self-concordant up to the weights' scale) and falls back on a
+  least-squares solve of :math:`\mathrm{diag}(\sqrt{\lambda/s})A\,dx=-\sqrt{\lambda s}` when the
+  normal matrix is numerically singular. The analytic centre at the start uses the same routine (the
+  former undamped step could leave the polytope and give negative weights).
+
+All synthetic cases reach PolyQN's optimum to eight digits; HS, panels up to :math:`n=10\,000`
+(12 evaluations, 6 s) and E1 are unchanged or cheaper.

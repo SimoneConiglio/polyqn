@@ -66,22 +66,13 @@ class CenterMap:
         return xc, np.ones(self.m) * 1e-2
 
     def analytic_centre(self, x):
-        """Analytic centre (unit weights) by damped Newton on -sum log s from an interior x.
-
-        The barrier is self-concordant, so the damped steps 1/(1 + decrement) converge from any
-        interior point. Returns x_c and lambda = (1/m) / s(x_c), which satisfies A^T lambda = 0.
-        """
-        for _ in range(500):
-            s = self.b - self.A @ x
-            g = self.AT @ (1.0 / s)
-            H = (self.AT @ sp.diags(1.0 / s**2) @ self.A).tocsc()
-            dx = -spla.spsolve(H, g)
-            dec = float(np.sqrt(max(-g @ dx, 0.0)))
-            x = x + dx / (1.0 + dec) if dec > 0.25 else x + dx
-            if dec < 1e-12:
-                break
-        s = self.b - self.A @ x
-        return x, (1.0 / self.m) / s
+        """Analytic centre (unit weights) from an interior x: the primal damped Newton of
+        :meth:`_primal` with weights 1/m. Returns x_c and lambda = (1/m)/s(x_c), A^T lambda = 0."""
+        wt = np.full(self.m, 1.0 / self.m)
+        ok, xc, lam, s, err = self._primal(np.asarray(x, float).copy(), wt, max_iter=500)
+        if lam is None or np.any(s <= 0):
+            raise RuntimeError("analytic centre: start not interior")
+        return xc, lam
 
     def _newton(self, x, lam, wt):
         s = self.b - self.A @ x
@@ -117,6 +108,49 @@ class CenterMap:
             self.newton_total += 1
         return err < 1e-8, x, lam, s, err
 
+    def _primal(self, x, wt, max_iter=300):
+        """Damped Newton on F(x) = -sum w_i log s_i(x) with backtracking (globally convergent:
+        F is convex and self-concordant up to the scaling of w). Returns (ok, x, lam, s, err)."""
+        s = self.b - self.A @ x
+        if np.any(s <= 0):
+            return False, x, None, s, np.inf
+        F = -float(wt @ np.log(s))
+        err = np.inf
+        for it in range(max_iter):
+            lam = wt / s
+            grad = self.AT @ lam
+            err = np.abs(grad).max() / (1.0 + lam.max())
+            if err < self.tol:
+                return True, x, lam, s, err
+            Kd = (self.AT @ sp.diags(lam / s) @ self.A).tocsc()
+            try:
+                dx = spla.spsolve(Kd, -grad)
+            except Exception:
+                dx = np.full(self.n, np.nan)
+            if not np.all(np.isfinite(dx)) or -(grad @ dx) <= 0:
+                # very ill conditioned: least squares on the scaled rows (sqrt of the condition number)
+                M = sp.diags(np.sqrt(lam / s)) @ self.A
+                Md = M.toarray() if sp.issparse(M) else M
+                dx = np.linalg.lstsq(Md, -np.sqrt(lam * s), rcond=None)[0]
+            ds = -(self.A @ dx)
+            # largest step keeping s > 0, then Armijo on F
+            neg = ds < 0
+            t = 1.0 if not neg.any() else min(1.0, 0.99 * float(np.min(-s[neg] / ds[neg])))
+            dec = float(grad @ dx)
+            for _ in range(60):
+                s1 = s + t * ds
+                if np.all(s1 > 0):
+                    F1 = -float(wt @ np.log(s1))
+                    if F1 <= F + 1e-4 * t * dec:
+                        break
+                t *= 0.5
+            else:
+                return err < 1e-8, x, wt / s, s, err
+            x, s, F = x + t * dx, s1, F1
+            self.newton_total += 1
+        lam = wt / s
+        return err < 1e-8, x, lam, s, err
+
     def __call__(self, w):
         wt = np.asarray(w, float) + self.eps
         if self.x is None:
@@ -136,6 +170,12 @@ class CenterMap:
                         break
                 if ok:
                     x, lam = xg, lg
+                    break
+        if not ok:
+            # globally convergent fallback: primal damped Newton from the last converged point
+            for xs in ([good[0]] if good is not None else []) + [self.x] + [self._start()[0]]:
+                ok, x, lam, s, err = self._primal(xs.copy(), wt)
+                if ok:
                     break
         if not ok:
             raise RuntimeError(f"centre map: Newton did not converge (err {err:.2e})")
@@ -283,7 +323,7 @@ class WACMap(CenterMap):
     and face-aligned: s_i -> 0 requires w_i -> 0. P must be bounded.
     """
 
-    def __init__(self, A, b, eps=1e-13, **kw):
+    def __init__(self, A, b, eps=1e-12, **kw):
         super().__init__(A, b, np.zeros(sp.csr_matrix(A).shape[1]), delta=0.0, eps=eps, **kw)
 
     def __call__(self, w):
