@@ -34,7 +34,7 @@ from scipy.optimize import minimize as sp_minimize
 
 
 class CenterMap:
-    def __init__(self, A, b, x_ref, delta=None, eps=1e-12, tol=1e-12, max_newton=200):
+    def __init__(self, A, b, x_ref, delta=None, eps=1e-12, tol=1e-12, max_newton=60):
         A = sp.csr_matrix(A, dtype=float)
         nrm = np.sqrt(np.asarray(A.multiply(A).sum(axis=1)).ravel())
         keep = nrm > 0
@@ -65,31 +65,45 @@ class CenterMap:
         xc = res.x[: self.n]
         return xc, np.ones(self.m) * 1e-2
 
-    def __call__(self, w):
-        wt = np.asarray(w, float) + self.eps
-        if self.x is None:
-            self.x, self.lam = self._start()
-        x, lam = self.x.copy(), self.lam.copy()
-        s = self.b - self.A @ x
-        if np.any(s <= 0):
-            x, lam = self._start()
+    def analytic_centre(self, x):
+        """Analytic centre (unit weights) by damped Newton on -sum log s from an interior x.
+
+        The barrier is self-concordant, so the damped steps 1/(1 + decrement) converge from any
+        interior point. Returns x_c and lambda = (1/m) / s(x_c), which satisfies A^T lambda = 0.
+        """
+        for _ in range(500):
             s = self.b - self.A @ x
+            g = self.AT @ (1.0 / s)
+            H = (self.AT @ sp.diags(1.0 / s**2) @ self.A).tocsc()
+            dx = -spla.spsolve(H, g)
+            dec = float(np.sqrt(max(-g @ dx, 0.0)))
+            x = x + dx / (1.0 + dec) if dec > 0.25 else x + dx
+            if dec < 1e-12:
+                break
+        s = self.b - self.A @ x
+        return x, (1.0 / self.m) / s
+
+    def _newton(self, x, lam, wt):
+        s = self.b - self.A @ x
         lam = np.maximum(lam, 1e-300)
         scale = 1.0 + np.abs(wt).max()
+        err = np.inf
         for it in range(self.max_newton):
             r1 = self.delta * (x - self.xr) + self.AT @ lam
             ls = lam * s
-            err = max(np.abs(r1).max() / (1.0 + self.delta * np.abs(x).max()), np.abs(ls - wt).max() / scale)
+            err = max(np.abs(r1).max() / (1.0 + self.delta * np.abs(x).max()) / (1.0 + np.abs(lam).max()),
+                      np.abs(ls - wt).max() / scale)
             if err < self.tol:
-                break
+                return True, x, lam, s, err
             # each complementarity product moves at most tenfold towards its target per step
             r2 = ls - np.maximum(wt, 0.1 * ls)
             d = lam / s
             K = (self.delta * sp.eye(self.n) + self.AT @ sp.diags(d) @ self.A).tocsc()
             dx = spla.spsolve(K, -r1 + self.AT @ (r2 / s))
+            if not np.all(np.isfinite(dx)):
+                return False, x, lam, s, err
             ds = -(self.A @ dx)
             dlam = (-r2 - lam * ds) / s
-            # separate primal and dual step lengths (fraction to the boundary)
             ap, ad = 1.0, 1.0
             neg = ds < 0
             if np.any(neg):
@@ -101,10 +115,32 @@ class CenterMap:
                 ap = ad = min(ap, ad)
             x, s, lam = x + ap * dx, s + ap * ds, lam + ad * dlam
             self.newton_total += 1
-        else:
-            if not err < 1e-8:  # rounding floor reached with large weights: accept below 1e-8
-                raise RuntimeError(f"centre map: Newton did not converge (err {err:.2e})")
+        return err < 1e-8, x, lam, s, err
+
+    def __call__(self, w):
+        wt = np.asarray(w, float) + self.eps
+        if self.x is None:
+            self.x, self.lam = self._start()
+        ok, x, lam, s, err = False, None, None, None, np.inf
+        if np.all(self.b - self.A @ self.x > 0):
+            ok, x, lam, s, err = self._newton(self.x.copy(), self.lam.copy(), wt)
+        good = getattr(self, "_good", None)
+        if not ok and good is not None:
+            # continuation from the last converged weights, geometric in each weight
+            for stages in (8, 32, 128):
+                xg, lg, wg = good
+                for t in np.linspace(0.0, 1.0, stages + 1)[1:]:
+                    wk = wg ** (1.0 - t) * wt ** t
+                    ok, xg, lg, s, err = self._newton(xg, lg, wk)
+                    if not ok:
+                        break
+                if ok:
+                    x, lam = xg, lg
+                    break
+        if not ok:
+            raise RuntimeError(f"centre map: Newton did not converge (err {err:.2e})")
         self.x, self.lam, self.s = x, lam, s
+        self._good = (x.copy(), lam.copy(), wt.copy())
         return x
 
     # ---------------------------------------------------------------- pull-back of a gradient

@@ -44,12 +44,15 @@ def homeo_qn(prob, keep_act=True, memory=10, max_eval=2000, gtol=1e-8, ftol=1e-9
         return _free_qn(prob, memory=memory, max_eval=max_eval, ftol=1e-12)
     R = box_radius * (1.0 + np.abs(prob.x0).max())
     art_lb, art_ub = ~np.isfinite(lb0), ~np.isfinite(ub0)
+    if (art_lb.any() or art_ub.any()) and _is_bounded(prob):
+        art_lb[:] = False
+        art_ub[:] = False
     if art_lb.any() or art_ub.any():
         orig = prob
         prob = copy.copy(prob)
         prob.lb = np.where(art_lb, orig.x0 - R, lb0)
         prob.ub = np.where(art_ub, orig.x0 + R, ub0)
-    A, b, xp, Z = as_polytope(prob)
+    A, b, xp, Z = reduce_polytope(prob)
     lift = (lambda y: xp + Z @ y) if Z is not None else (lambda y: y)
     y0 = np.linalg.lstsq(Z, prob.x0 - xp, rcond=None)[0] if Z is not None else prob.x0.astype(float).copy()
     cm = WACMap(A, b)
@@ -64,9 +67,9 @@ def homeo_qn(prob, keep_act=True, memory=10, max_eval=2000, gtol=1e-8, ftol=1e-9
     sy = cm.b - cm.A @ ys
     D = 2.0 * float(np.max(sy)) + 1e-12  # a length scale of P
     # one positive lambda with A^T lambda = 0: the multipliers of the analytic centre (uniform weights)
-    cm.x, cm.lam = ys.copy(), np.full(cm.m, 1.0 / cm.m) / sy
-    cm(np.ones(cm.m))
-    lam_c = cm.lam
+    xa, lam_c = cm.analytic_centre(ys.copy())
+    cm.x, cm.lam = xa, lam_c
+    cm._good = (xa.copy(), lam_c.copy(), np.full(cm.m, 1.0 / cm.m))
     # then x(w0) = x0 exactly for w0 = lam_c o s(x0)
     w = lam_c * sy
     cm.x, cm.lam = ys.copy(), lam_c / w.sum()
@@ -223,3 +226,84 @@ def _free_qn(prob, memory=10, max_eval=2000, ftol=1e-9):
     x = lift(y)
     return dict(x=x, f=f, nfev=nf[0], nit=nf[0], viol=prob.violation(x), time=time.time() - t0, msg=msg,
                 hist=hist, newton=0, artificial_bound_active=False)
+
+
+def reduce_polytope(prob, tol=1e-9):
+    """(A, b, x_p, Z) with x = x_p + Z y and {y : A y <= b} full-dimensional.
+
+    Implicit equalities (fixed variables, inequalities tight on the whole feasible set) are found
+    by one linear programme, max sum t subject to A y + t <= b, 0 <= t <= 1: rows with t_i = 0 at
+    the optimum are tight everywhere. They are moved to the equalities and the null space recomputed.
+    """
+    from scipy.optimize import linprog
+
+    n = prob.n
+    rows, rhs = [], []
+    if prob.A_ub is not None and prob.A_ub.shape[0] > 0:
+        rows.append(sp.csr_matrix(prob.A_ub))
+        rhs.append(np.asarray(prob.b_ub, float))
+    I = sp.eye(n, format="csr")
+    for sign, bound in ((1.0, prob.ub), (-1.0, prob.lb)):
+        fin = np.isfinite(bound)
+        if fin.any():
+            rows.append(sign * I[fin])
+            rhs.append(sign * bound[fin])
+    Ax = sp.vstack(rows).tocsr()
+    bx = np.concatenate(rhs)
+    Ae = np.zeros((0, n)) if prob.A_eq is None else np.asarray(sp.csr_matrix(prob.A_eq).toarray())
+    be = np.zeros(0) if prob.A_eq is None else np.asarray(prob.b_eq, float)
+    # a strictly interior start proves full dimension: no linear programme then
+    if np.all(Ax @ prob.x0 < bx) and (Ae.shape[0] == 0 or np.abs(Ae @ prob.x0 - be).max() <= 1e-10 * (1 + np.abs(be).max())):
+        tight_lp = False
+    else:
+        tight_lp = True
+    for _ in range(3):
+        if Ae.shape[0]:
+            xp = np.linalg.lstsq(Ae, be, rcond=None)[0]
+            _, sv, Vt = np.linalg.svd(Ae)
+            r = int((sv > 1e-12 * sv[0]).sum())
+            Z = Vt[r:].T
+        else:
+            xp, Z = np.zeros(n), np.eye(n)
+        A = sp.csr_matrix(Ax @ Z)
+        b = bx - Ax @ xp
+        m, k = A.shape
+        nrm = np.sqrt(np.asarray(A.multiply(A).sum(axis=1)).ravel())
+        zero = nrm <= 1e-14
+        if not tight_lp:
+            return A[~zero], b[~zero], (xp if Ae.shape[0] else np.zeros(n)), (Z if Ae.shape[0] else None)
+        # homogenised: A y + t <= tau b, 0 <= t <= 1, tau >= 1. Scaling a strictly feasible average
+        # point gives t_i = 1 to every row that is not tight everywhere, all at once.
+        res = linprog(np.r_[np.zeros(k), -np.ones(m), 0.0],
+                      A_ub=sp.hstack([A, sp.eye(m), sp.csr_matrix(-b.reshape(-1, 1))]).tocsr(), b_ub=np.zeros(m),
+                      bounds=[(None, None)] * k + [(0.0, 1.0)] * m + [(1.0, None)], method="highs")
+        if res.status != 0:
+            raise ValueError("infeasible polytope")
+        t = res.x[k:k + m]
+        tight = (t <= 0.5) & ~zero
+        if not tight.any():
+            keep = ~zero
+            return A[keep], b[keep], (xp if Ae.shape[0] else np.zeros(n)), (Z if Ae.shape[0] else None)
+        Ae = np.vstack([Ae, Ax[tight].toarray()])
+        be = np.r_[be, bx[tight]]
+        Ax, bx = Ax[~tight], bx[~tight]
+    raise ValueError("implicit equalities not resolved")
+
+
+def _is_bounded(prob, seed=0):
+    """No recession direction: max +-c.d over {A_ub d <= 0, bound signs, A_eq d = 0, |d| <= 1} is 0
+    for a random c (a non-zero recession cone gives a positive value with probability one)."""
+    from scipy.optimize import linprog
+
+    n = prob.n
+    lb = np.where(np.isfinite(prob.lb), -1.0, -1.0)
+    bnds = [(0.0 if np.isfinite(prob.lb[j]) else -1.0, 0.0 if np.isfinite(prob.ub[j]) else 1.0) for j in range(n)]
+    A_ub = None if prob.A_ub is None or prob.A_ub.shape[0] == 0 else sp.csr_matrix(prob.A_ub)
+    A_eq = None if prob.A_eq is None or prob.A_eq.shape[0] == 0 else sp.csr_matrix(prob.A_eq)
+    c = np.random.default_rng(seed).normal(size=n)
+    for sign in (1.0, -1.0):
+        res = linprog(-sign * c, A_ub=A_ub, b_ub=None if A_ub is None else np.zeros(A_ub.shape[0]),
+                      A_eq=A_eq, b_eq=None if A_eq is None else np.zeros(A_eq.shape[0]), bounds=bnds, method="highs")
+        if res.status != 0 or -res.fun > 1e-9 * np.abs(c).sum():
+            return False
+    return True

@@ -1,0 +1,217 @@
+The weighted-centre homeomorphism (HomeoQN)
+===========================================
+
+This chapter gives a remapping of a polytope by simple bounds that is generic (it uses only the
+inequalities :math:`Ax \le b`, never the vertices), exact (every image point is feasible), and whose
+local minima are those of the original problem. It is the basis of the research solver HomeoQN
+(``research/homeo_qn.py``). Results are in :ref:`homeo-results`.
+
+Setting
+-------
+
+:math:`P = \{x \in \mathbb{R}^n : Ax \le b\}` with rows :math:`a_i^\top` (:math:`i = 1..m`), slacks
+:math:`s(x) = b - Ax` (the signed distances to the faces when the rows have unit norm) and
+
+  **(H)** :math:`P` is bounded and has a non-empty interior.
+
+Equalities are removed beforehand by :math:`x = x_p + Zy`, with :math:`Z` a basis of their null space;
+variables without a finite bound get an artificial one far from the start.
+
+**Lemma 1 (positive dependence).** Under (H), :math:`\operatorname{rank} A = n` and there is
+:math:`\lambda > 0` with :math:`A^\top\lambda = 0`. Let :math:`C = \{\lambda \ge 0 : A^\top \lambda = 0\}`.
+
+*Proof.* If :math:`Ad = 0` with :math:`d \ne 0`, :math:`P` contains the line :math:`x + \mathbb{R}d`.
+Boundedness means that :math:`Ad \le 0` implies :math:`d = 0`, so no :math:`d` has :math:`Ad \le 0,\
+Ad \ne 0`. Stiemke's alternative then gives :math:`\lambda > 0` with :math:`A^\top\lambda = 0`.
+:math:`\square`
+
+The map
+-------
+
+Let :math:`\Delta = \{\hat w \in \mathbb{R}^m : \hat w \ge 0,\ \sum_i \hat w_i = 1\}` and
+:math:`\Delta^\circ` its relative interior (:math:`\hat w > 0`). For :math:`\hat w \in \Delta^\circ`,
+:math:`\Phi(\hat w)` is the **weighted analytic centre**
+
+.. math::
+
+   \Phi(\hat w) = \arg\max_{x \in \operatorname{int} P}\ \sum_{i=1}^m \hat w_i \log s_i(x).
+
+The objective is strictly concave (its Hessian :math:`-A^\top \hat W S^{-2} A` is negative definite
+because :math:`\operatorname{rank} A = n`) and tends to :math:`-\infty` at the boundary of the compact
+set :math:`P`, so the maximiser exists and is unique. Its optimality condition
+:math:`\sum_i \hat w_i a_i / s_i = 0` reads, with :math:`\lambda_i = \hat w_i / s_i`,
+
+.. math::
+   :label: wac
+
+   A^\top \lambda = 0, \qquad \lambda_i\, s_i(x) = \hat w_i \quad (i = 1..m),\qquad s > 0,\ \lambda > 0.
+
+**Proposition 2 (exact and smooth).** :math:`\Phi(\Delta^\circ) \subset \operatorname{int} P`, and
+:math:`\Phi` is :math:`C^\infty` on :math:`\Delta^\circ`.
+
+*Proof.* Feasibility holds by construction. For smoothness, the Jacobian of :eq:`wac` with respect to
+:math:`(x, \lambda)` is :math:`\begin{pmatrix} 0 & A^\top \\ -\Lambda A & S \end{pmatrix}`. Eliminating
+:math:`d\lambda = S^{-1}(\Lambda A\, dx + \cdot)` leaves :math:`K = A^\top \Lambda S^{-1} A`, which is
+positive definite when :math:`\lambda, s > 0` and :math:`\operatorname{rank} A = n`. The implicit
+function theorem applies. :math:`\square`
+
+The derivative is :math:`D\Phi(\hat w)\,\delta\hat w = -K^{-1} A^\top S^{-1}\,\delta \hat w`, so a gradient
+pulls back as :math:`\nabla_{\hat w}(f\circ\Phi) = -S^{-1} A K^{-1} \nabla f`. This costs one sparse
+solve with the matrix of the last Newton iteration.
+
+Exact transport and sections
+----------------------------
+
+**Lemma 3 (exact transport).** Let :math:`x = \Phi(\hat w)` with multipliers :math:`\lambda`. For every
+:math:`d` with :math:`x + d \in \operatorname{int} P`,
+
+.. math::
+
+   \hat w' = \hat w + \lambda \circ (-A d) = \lambda \circ s(x + d) \in \Delta^\circ
+   \qquad\text{and}\qquad \Phi(\hat w') = x + d .
+
+*Proof.* :math:`\hat w' > 0` because :math:`\lambda > 0` and :math:`s(x + d) > 0`. Also
+:math:`\sum_i \hat w'_i = 1 - \lambda^\top A d = 1 - (A^\top\lambda)^\top d = 1`. The pair
+:math:`(x + d, \lambda)` satisfies :eq:`wac` with the weights :math:`\hat w'`, and that solution is
+unique. :math:`\square`
+
+The map is therefore *exactly affine* along the directions :math:`\lambda \circ (-A d)`. This is why
+HomeoQN can learn its curvature in :math:`x`: a quasi-Newton step computed in :math:`x` is reproduced
+exactly by the weights, as long as it stays inside :math:`P`.
+
+**Theorem 4 (structure).** Under (H):
+
+1. :math:`\Phi : \Delta^\circ \to \operatorname{int} P` is **onto**. For every :math:`\mu \in C` with
+   :math:`\mu > 0`, the affine map
+
+   .. math:: \sigma_\mu(x) = \frac{\mu \circ s(x)}{\mu^\top b}
+
+   is a global section: :math:`\Phi \circ \sigma_\mu = \mathrm{id}` on :math:`\operatorname{int} P`.
+2. :math:`\Phi` is a **submersion** (:math:`D\Phi(\hat w)` has rank :math:`n`), hence an **open map**.
+3. The fibre :math:`\Phi^{-1}(x)` is :math:`\{\sigma_\mu(x) : \mu \in C,\ \mu > 0\}`, a relatively open
+   polytope of dimension :math:`m - n - 1`.
+
+*Proof.* (1) :math:`\mu^\top s(x) = \mu^\top b - (A^\top\mu)^\top x = \mu^\top b > 0`, so
+:math:`\sigma_\mu(x) \in \Delta^\circ`. The pair :math:`(x,\ \mu / \mu^\top b)` solves :eq:`wac` with
+the weights :math:`\sigma_\mu(x)`. Lemma 1 gives such a :math:`\mu`. (2) By Lemma 3,
+:math:`D\Phi(\hat w)\,[\lambda\circ(-Ad)] = d` for every :math:`d`. (3) If :math:`\Phi(\hat w) = x`,
+then :math:`\hat w = \lambda \circ s(x)` with :math:`\lambda \in C`, :math:`\lambda > 0` and
+:math:`\lambda^\top b = \lambda^\top s(x) = 1`. Conversely every such :math:`\lambda` gives a point
+of the fibre. :math:`\square`
+
+**Corollary 5 (no spurious minima).** If :math:`\hat w^*` is a local minimiser of :math:`f\circ\Phi`
+on :math:`\Delta^\circ`, then :math:`x^* = \Phi(\hat w^*)` is a local minimiser of :math:`f` on
+:math:`\operatorname{int} P`.
+
+*Proof.* Let :math:`\lambda^*` be the multipliers of :math:`x^*`. For :math:`x \in \operatorname{int} P`,
+:math:`\hat w(x) = \lambda^* \circ s(x)` satisfies :math:`\Phi(\hat w(x)) = x` by Lemma 3, and
+:math:`\|\hat w(x) - \hat w^*\| \le \|\lambda^*\|_\infty \|A\|\,\|x - x^*\|`. For :math:`x` close enough to
+:math:`x^*`, :math:`f(x) = (f\circ\Phi)(\hat w(x)) \ge (f\circ\Phi)(\hat w^*) = f(x^*)`. :math:`\square`
+
+The proof uses only a continuous local right inverse. It is the general reason why open maps, and
+submersions in particular, create no spurious minima, whereas collapsing maps (radial retractions,
+Fourier–Motzkin with vanishing intervals) can.
+
+Faces become bounds
+-------------------
+
+**Theorem 6 (face alignment).** Let :math:`\hat w^k \in \Delta^\circ` with
+:math:`x^k = \Phi(\hat w^k) \to \bar x \in \partial P`, and let :math:`I = \{i : s_i(\bar x) = 0\}`.
+Then the multipliers :math:`\lambda^k` stay bounded and :math:`\hat w^k_i \to 0` for every
+:math:`i \in I`.
+
+*Proof.* Suppose :math:`\|\lambda^k\| \to \infty` along a subsequence, with
+:math:`\lambda^k / \|\lambda^k\| \to \mu \ge 0`, :math:`\|\mu\| = 1`, :math:`A^\top\mu = 0`. For
+:math:`j \notin I`, :math:`\lambda^k_j = \hat w^k_j / s_j(x^k) \le 1 / s_j(x^k)` stays bounded, so
+:math:`\mu_j = 0`. Hence :math:`\sum_{i\in I} \mu_i a_i = 0` with :math:`\mu_I \ge 0,\ \mu_I \ne 0`, and
+the normal cone of :math:`P` at :math:`\bar x` contains a line. A full-dimensional :math:`P` cannot
+have such a cone (for :math:`x \in \operatorname{int} P`,
+:math:`0 = \sum_I \mu_i a_i^\top(x - \bar x) = -\sum_I \mu_i s_i(x) < 0`). So :math:`\lambda^k` is
+bounded, and :math:`\hat w^k_i = \lambda^k_i s_i(x^k) \to 0` for :math:`i \in I`. :math:`\square`
+
+Active constraints of the original problem thus become active **bounds** :math:`\hat w_i = 0` of the
+remapped one. Bounds are what box-constrained methods handle well, and that is the point of the
+construction. Radial (gauge) maps do not have this property: their kinks run through the interior of
+the box, and L-BFGS-B stalls on them.
+
+In floating point, the weights are floored at :math:`\varepsilon = 10^{-13}`
+(:math:`\lambda_i s_i = \hat w_i + \varepsilon`). The map is then defined on all of :math:`\Delta`, its
+image stays at a distance about :math:`\varepsilon / \lambda_i` from face :math:`i`, and points on a face
+are reached to that accuracy. Every evaluated point satisfies :math:`Ax \le b` exactly.
+
+The method
+----------
+
+HomeoQN works with :math:`\hat w \in \Delta` and :math:`x = \Phi(\hat w)`, and keeps a compact L-BFGS
+matrix :math:`B` in :math:`x`. One iteration:
+
+1. **Active set.** Among the near-active faces (:math:`s_i \le 10^{-2} D`, with :math:`D` a length scale of
+   :math:`P`), take those that the quasi-Newton step would cross. Release those whose multiplier in
+   step 2 is negative, and repeat.
+2. **Landing step.** :math:`d = \arg\min\ g^\top d + \tfrac12 d^\top B d` subject to
+   :math:`a_i^\top d = s_i` (:math:`i` active): the step lands on the active faces. This is solved by
+   conjugate gradients on :math:`A_a H A_a^\top`, with :math:`H = B^{-1}` in compact form.
+3. **Transport.** :math:`\delta\hat w = \lambda\circ(-Ad)` (Lemma 3).
+4. **Curvilinear search.** Try :math:`\hat w(\alpha) = \max(\hat w + \alpha\,\delta\hat w,\ 0)` and
+   :math:`x(\alpha) = \Phi(\hat w(\alpha))` for :math:`\alpha = 1, \tfrac12, \dots`, with the Armijo test
+   :math:`f(x(\alpha)) \le f(x) + 10^{-4}\, g^\top(x(\alpha) - x)`. Where no weight is clipped,
+   :math:`x(\alpha) = x + \alpha d` exactly. Where a weight is clipped, the map bends the path along
+   that face. This is a projection arc given by the homeomorphism itself.
+5. **Update** :math:`B` with :math:`(x_+ - x,\ \nabla f(x_+) - \nabla f(x))`, using Powell's damping.
+
+**Proposition 7.** Every evaluated point is in :math:`P`, :math:`f` decreases monotonically, and if
+:math:`g^\top d < 0` the search ends after finitely many trials.
+
+*Proof.* Feasibility comes from Proposition 2, and monotonicity from the acceptance test. If
+:math:`g^\top d < 0`, the free faces satisfy :math:`s_i > 0`, so for :math:`\alpha` below
+:math:`\min_{i \text{ free},\, a_i^\top d > 0} s_i / a_i^\top d` no weight is clipped. The active faces
+are approached and not crossed for :math:`\alpha \le 1`. By Lemma 3,
+:math:`x(\alpha) = x + \alpha d`, and the Armijo test holds for :math:`\alpha` small, because
+:math:`f(x + \alpha d) = f + \alpha g^\top d + o(\alpha)`. :math:`\square`
+
+**What is not proven yet.** Global convergence to KKT points, and finite identification of the active
+set. Where no weight is clipped, the method coincides with a feasible active-set quasi-Newton method
+in :math:`x`, so the usual arguments (Bertsekas' projected Newton, L-BFGS-B) should carry over. The
+bent arcs need a separate argument.
+
+Cost
+----
+
+One evaluation of :math:`\Phi`, warm-started from the previous point, takes a few primal–dual Newton
+iterations on :eq:`wac`. Each needs a sparse Cholesky-type solve with
+:math:`K = A^\top\Lambda S^{-1} A` (:math:`n\times n`, with the sparsity of :math:`A^\top A`). The gradient
+pull-back costs one more solve. At the start, one analytic centre (uniform weights) gives
+:math:`\mu > 0` in :math:`C`, and :math:`\hat w_0 = \sigma_\mu(x_0)` maps exactly to the start point
+(Theorem 4). No linear programme is needed when :math:`x_0` is interior.
+
+.. _homeo-results:
+
+Results
+-------
+
+The table counts evaluations of :math:`f` until convergence. Every run of HomeoQN has zero violation
+at every evaluation.
+
+.. csv-table::
+   :header: "problem", "n", "HomeoQN", "PolyQN", "SLSQP"
+
+   "HS21", "2", "9", "8", "9"
+   "HS24", "2", "2", "3", "16"
+   "HS36", "3", "3", "5", "3 (−3243, local)"
+   "HS37", "3", "8", "6", "37 (−3405, local)"
+   "HS44", "4", "8", "7", "32"
+   "HS76", "4", "7", "8", "9"
+   "panels", "100", "12", "12", "—"
+   "panels", "1 600", "13", "12", "—"
+   "panels", "10 000", "14", "16", "—"
+   "panels", "40 000", "14", "16", "—"
+
+The HS rows use the benchmark harness: the start is projected onto :math:`P` and is the same for all
+solvers. On the panels HomeoQN reaches the same optima as PolyQN. Its wall time is higher (31 s
+against a few seconds at :math:`n = 40\,000`), because each evaluation of the map takes a few sparse
+factorisations.
+
+Learning the curvature in :math:`x` is essential. With L-BFGS-B applied directly to the weights, the
+remapping is still exact and solves the HS problems, but it needs 86 evaluations at :math:`n = 100` and
+424 at :math:`n = 400`. The weight space is :math:`m`-dimensional and its fibres (Theorem 4) are
+flat directions, so a box-constrained quasi-Newton method learns little in it.

@@ -33,6 +33,7 @@ and, optionally, nonlinear constraints:
    installation
    quickstart
    theory
+   homeomorphism
    benchmarks
    api
    references
