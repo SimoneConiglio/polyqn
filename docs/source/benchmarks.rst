@@ -309,15 +309,58 @@ until :math:`|\max_i g_i| \le 10^{-3}` or 1 000 FE solves. PolyQN restarts each 
    "40", "0.5042 / −4e-4", "0.5106 / −5e-3", "0.6795 / 0.18 (idem)", "0.4636"
 
 Aggregation costs 6–9 % of volume here, even with the correction. Its per-iteration cost is one adjoint
-instead of :math:`m`: the aggregated runs take 6–22 s against 16–860 s. With the unified aggregation and
-relaxation of Verbart et al. (2017) instead (local constraints :math:`\tilde\rho_e(\sigma_e/\bar\sigma
-- 1)`, which require :math:`\sigma_e \le \bar\sigma` in every non-void element and are therefore stricter
-than the qp relaxation), the corrected designs weigh 0.62 (N = 20) and 0.76–0.80 (N = 30): the
-relaxation, not only the aggregation, changes the problem. The warm start saves about 4 % of the FE
+instead of :math:`m`: the aggregated runs take 6–22 s against 16–860 s. The warm start saves about 4 % of the FE
 solves of the correction loop: after each change of :math:`\delta`, most of the cost is restoring
 feasibility.
 
-**Limits of this study.** Four mesh sizes and a single start; a budget of 500 FE solves without
-aggregation (IPOPT_LM and PolyQN stop on it at N = 40 and 50); a dense Jacobian, so that the time of
-the subproblem grows as :math:`O(m^2 n)`. A matrix-free solution of the interior-point systems is the
-next step to go beyond a few thousand elements without aggregation.
+Unified aggregation and relaxation, with the protocol of a thesis
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+``benchmarks/lbracket/thesis_run.py`` reproduces the stress-based set-up of S. Coniglio's thesis
+(2019, section 2.3): the unified aggregation and relaxation of Verbart et al. (2017),
+:math:`\bar g_i = x_{phys,i}(\hat\sigma_i/\sigma_{\lim} - 1)` with the microscopic (full-material) von
+Mises stress :math:`\hat\sigma_i`, aggregated by the lower-bound KS function with :math:`P = 16`; SIMP
+:math:`p = 3`, :math:`E_{\min} = 10^{-9}`; density filter then Heaviside projection with :math:`\beta`
+raised from 1 to 6 (a stage ends at convergence or after 300 iterations); start from :math:`x = 1`; then
+the allowable update :math:`\sigma_{\lim} \leftarrow \sigma_{\lim}\,\sigma_{alw}/\sigma_{\max}` at each
+convergence until :math:`|\sigma_{\max}/\sigma_{alw} - 1| \le 1\,\%`. Loads and supports are those of
+the section above; :math:`\sigma_{alw}` corresponds to the thesis allowable of 1 on a 100 × 100 grid.
+
+MMA is Svanberg's 2007 ``mmasub`` (always accept), ported to Python, with ``move = 0.5`` and
+``asyinit = 0.5``. With a single constraint its subproblem is solved exactly through its
+one-dimensional dual. The asymptotes must be kept close to the current point: with a maximum distance
+of 0.5 to 0.02 of the variable range, MMA diverges to an empty design (at :math:`N = 100`; already at
+:math:`N = 40` with 0.1). The aggregate is very nonlinear where elements are being removed: an element at
+:math:`x_{phys} \approx 0.2` carries a microscopic stress of up to 57 :math:`\sigma_{\lim}`, and a step of
+0.01 per variable raised :math:`G` from 0.13 to 2.1 while its linearisation predicted a decrease
+(adjoint gradients agree with finite differences to :math:`10^{-7}`). With the asymptotes between
+:math:`10^{-4}` and 0.01 of the range, as recommended for this formulation, MMA converges. PolyQN runs
+the same stages with its default settings, without warm start between allowable updates (the warm
+start made the first update take 2 190 FE solves instead of 86).
+
+.. csv-table::
+   :header: "N", "elements", "solver", "volume", ":math:`\sigma_{\max}/\sigma_{alw}`", "FE solves", "time (s)"
+
+   "40", "1 024", "MMA", "0.2431", "0.997", "1 139", "28"
+   "40", "1 024", "PolyQN", "**0.2381**", "0.995", "1 655", "247"
+   "100", "6 400", "MMA", "**0.1995**", "1.006", "2 388", "283"
+   "100", "6 400", "PolyQN", "0.2228", "1.010", "925", "608"
+
+At :math:`N = 40` PolyQN finds a 2 % lower volume with more FE solves; at :math:`N = 100` MMA finds a
+10 % lower volume and PolyQN uses 2.6 times fewer FE solves. PolyQN converges each continuation stage
+in fewer iterations and ends in a different local optimum. Times include the solvers' Python
+overhead (PolyQN's per-iteration cost is higher on these sizes) and were measured on a shared machine.
+With aggregation, each iteration costs one FE solve and one adjoint, so both solvers scale like the
+finite-element solve (0.4 s at :math:`N = 200`, 2.8 s at :math:`N = 400` with a direct factorisation).
+
+**Matrix-free interior point, and its limit.** Since the runs above, the interior-point systems
+are solved by preconditioned conjugate gradients beyond 500 rows (see :doc:`theory`). At N = 50 PolyQN
+then takes 1 554 s instead of 2 404 s (IPOPT_LM: 2 191 s), for the same volume (0.4756). At N = 80
+(4 096 elements, about 2 500 constraints) the run reached a feasible volume of 0.519 after 458 FE
+solves, then hit the 20 000 s limit: with up to 2 000 near-active rows, against a preconditioner exact on
+800, about half of the subproblems end inexact and fall back on the diagonal metric. The run of
+IPOPT_LM at N = 80 was lost to a machine restart.
+
+**Limits of this study.** Few mesh sizes and a single start; a budget of 500 FE solves without
+aggregation (IPOPT_LM and PolyQN stop on it at N = 40 and 50); a dense Jacobian computed by :math:`m`
+adjoints per iteration.

@@ -52,7 +52,7 @@ IP_MATFREE_ROWS = 500
 preconditioned conjugate gradients with products by ``R`` and ``R^T`` instead of being formed."""
 IP_PRECOND_ROWS = 800
 """Matrix-free interior point: the largest block of near-active rows factorised for the preconditioner."""
-IP_STATS = {"cg_iter": 0, "systems": 0}
+IP_STATS = {"cg_iter": 0, "systems": 0, "near_max": 0, "formed": 0}
 
 
 @dataclass
@@ -462,6 +462,7 @@ def solve_separable_qp(g, D, lo_d, hi_d, R, s, lo, hi, tol=1e-10, max_iter=100, 
             diagM = dRSR + E
             ratio = E / np.maximum(dRSR, 1e-300)
             A = np.flatnonzero(ratio < 10.0)
+            IP_STATS["near_max"] = max(IP_STATS["near_max"], int(A.size))
             if A.size > IP_PRECOND_ROWS:
                 A = A[np.argsort(ratio[A])[:IP_PRECOND_ROWS]]
             dinv = 1.0 / np.maximum(diagM, 1e-300)
@@ -489,6 +490,7 @@ def solve_separable_qp(g, D, lo_d, hi_d, R, s, lo, hi, tol=1e-10, max_iter=100, 
                 b = Rm @ Sinv(rd) + rrow
                 x, k = _pcg(matvec, b, pre, cg_rtol)
                 if k > 100:
+                    IP_STATS["formed"] += 1
                     formed_from_now[0] = True  # conjugate gradients too slow here: form the matrix
                 return x
 

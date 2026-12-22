@@ -1,8 +1,77 @@
 Theory
 ======
 
+Overview
+--------
+
+``polyqn`` solves
+
+.. math::
+
+   \min_x f(x) \quad\text{s.t.}\quad A x \le b,\quad A_E x = b_E,\quad l \le x \le u,
+   \quad c_I(x) \le 0,\quad c_E(x) = 0,
+
+for smooth :math:`f` and :math:`c` whose gradients are available, typically from a simulation and
+its adjoint. It rests on three ideas, each answering a limitation of the previous one:
+
+1. **Curvature in the design space, constraints in the subproblem.** A limited-memory BFGS matrix
+   :math:`B_k`, built from the pairs :math:`(\Delta x, \Delta \nabla f)`, defines a quadratic model at
+   each iterate. The model is minimised over the linear constraints exactly, so every evaluated design
+   satisfies them. This is the step of an SQP method, but without its dense algebra.
+2. **The subproblem through its dual.** The dual of "quadratic model over a polytope" has bound
+   constraints only, and the inverse of a compact L-BFGS matrix is a diagonal plus a low-rank term. A
+   dual iteration therefore needs a few sparse products with :math:`A` and :math:`A^\top`, and nothing
+   of size :math:`n\times n` or :math:`m\times m` is formed.
+3. **Nonlinear constraints as elastic rows.** A linearised nonlinear constraint is one more row of the
+   same dual, with its multiplier in a box :math:`[0, \mu]`. The penalty :math:`\mu` keeps the
+   subproblem feasible when the linearisation is not, and an exact :math:`\ell_1` merit function
+   decides which steps to accept.
+
+The figure shows the first idea at work on a Rosenbrock function over a pentagon. PolyQN takes as many
+evaluations as SLSQP, which solves the same subproblem with dense algebra. The method of moving
+asymptotes, which replaces the curvature by separable convex approximations, needs ten times more.
+All three keep every iterate in the pentagon.
+
+.. image:: _static/theory_feasible_path.png
+   :width: 100%
+
+One iteration, at :math:`x_k` with :math:`g = \nabla f(x_k)` and :math:`J = \nabla c(x_k)`:
+
+.. code-block:: text
+
+   1. model      q(d) = g.d + 1/2 d.B d  (+ mu * l1 violation of c + J d)
+   2. subproblem d = argmin q(d) subject to the linear constraints on x + d
+                 - dual, projected quasi-Newton or projected Newton     (default)
+                 - primal interior point, bounds out of the dual        (many local constraints)
+   3. step       x+ = x + alpha d, alpha <= ratio test of the linear rows, Armijo on the merit
+   4. update     pair (x+ - x, grad L(x+) - grad L(x)), Powell damping; multipliers -> merit weights
+
+Which variant for which problem:
+
+.. list-table::
+   :header-rows: 1
+   :widths: 40 60
+
+   * - Problem
+     - What ``polyqn`` does
+   * - Linear constraints and bounds only, up to :math:`10^4`–:math:`10^5` variables
+     - Dual subproblem; every iterate feasible; evaluations independent of :math:`n` on the panel
+       family.
+   * - A few nonlinear constraints next to linear ones
+     - Elastic SQP, dual subproblem (``subproblem="auto"``).
+   * - One nonlinear constraint per element (stress), up to about :math:`10^3` of them active
+     - Elastic SQP with the interior-point subproblem (``"auto"`` switches to it when the dual
+       fails, or ``subproblem="ip"``). Each iteration needs the full Jacobian: one adjoint per
+       constraint.
+   * - Many thousands of active local constraints, or an expensive adjoint
+     - Aggregate them (KS or unified aggregation and relaxation, with an allowable correction) and
+       treat the aggregate as one nonlinear constraint, with ``warm_start`` across the corrections.
+       See :ref:`stress-constraints`.
+
 From remapping to feasible quasi-Newton
 ---------------------------------------
+
+This section tells how the method was found; the method itself starts at `The method`_.
 
 The starting point is a reparametrisation :math:`x = \Phi(t)` of the polytope
 
@@ -42,6 +111,9 @@ The simplex map
      \Leftrightarrow \sum\lambda = 1`.
    - Restricted to a face, the map is the simplex map of that face. This gives an induction on the
      dimension for injectivity.
+
+   .. image:: _static/theory_simplex_map.png
+      :width: 80%
 
    Composed with a vertex representation
    :math:`x = x_0 + \sum_v \lambda_v (v - x_0)`, which is affine and therefore open on the simplex, it
@@ -232,15 +304,47 @@ The stopping test asks for the model decrement below ``tol`` (relative to :math:
 nonlinear violation below ``cons_tol``. Any convergence is confirmed by an accurate dual solve. If the
 violation cannot be reduced any more (a stationary point of the violation), the status is 6.
 
+
+.. _stress-constraints:
+
+Stress constraints: local or aggregated
+---------------------------------------
+
+Stress-based topology optimisation is the hardest case for the nonlinear path, because each element
+carries a constraint and most of them are active at the optimum of a fully stressed design.
+
+**Local constraints.** With the interior-point subproblem, ``polyqn`` solves the L-bracket with one
+relaxed (qp) stress constraint per element and no aggregation. On grids of up to 50 × 50 elements it
+finds lower volumes than IPOPT with a limited-memory Hessian, in a comparable time. Beyond that,
+two costs grow with the number :math:`m` of constraints: the Jacobian (:math:`m` adjoints per
+iteration) and the interior-point systems, whose preconditioner is exact on at most 800 near-active
+rows. At 80 × 80 elements, with more than 2 000 near-active rows, the subproblems become inexact and
+the run does not finish within its budget (see :doc:`benchmarks`).
+
+**Aggregated constraint.** With the unified aggregation and relaxation of Verbart et al. (2017),
+:math:`\bar g_i = x_{phys,i}(\hat\sigma_i/\sigma_{\lim} - 1)` aggregated by the lower-bound KS function,
+there is one constraint and its gradient costs one adjoint. The aggregate underestimates the largest
+stress, which an outer correction of the allowable restores (Le et al., 2010:
+:math:`\sigma_{\lim} \leftarrow \sigma_{\lim}\,\sigma_{alw}/\sigma_{\max}` at each convergence). Each
+corrected problem differs from the previous one by a shift of the bound only, so ``warm_start`` reuses
+the quasi-Newton pairs, penalty and multipliers. This formulation scales like the finite-element solve.
+
+The aggregate is very nonlinear where elements are being removed: an element at
+:math:`x_{phys} \approx 0.2` can carry a microscopic stress of tens of :math:`\sigma_{\lim}`, so a step
+of 0.01 per variable can raise :math:`G` from 0.1 to 2 while its linearisation predicts a decrease.
+Gradients are not at fault (they match finite differences to :math:`10^{-7}`); the function is.
+Methods without a line search must then be made conservative: MMA converges only with the asymptotes
+held close to the current point (maximum distance 0.01 and minimum :math:`10^{-4}` of the variable
+range, instead of 10 and 0.01 in ``mmasub``). ``polyqn`` relies on its merit function instead.
+
 Limitations
 -----------
 
 - Nonlinear constraints hold at convergence only, not at every iterate (unlike the linear ones).
-- The Jacobian of the nonlinear constraints is stored as given. A dense Jacobian of :math:`m` local
-  constraints costs :math:`8mn` bytes, which is the price of not aggregating them; sparse Jacobians
-  stay sparse.
+- The Jacobian of the local constraints is computed and stored as given: :math:`m` adjoint solves and
+  :math:`8mn` bytes per iteration for a dense one, which is the price of not aggregating them. Sparse
+  Jacobians stay sparse.
+- The interior-point systems are not formed beyond 500 rows, but their preconditioner is exact on at
+  most 800 near-active rows; with thousands of them the subproblems become inexact.
 - Like any quasi-Newton method, it finds local solutions of nonconvex problems.
-- The Jacobian of the local constraints is still computed and stored (:math:`m` adjoint solves and
-  :math:`8mn` bytes per iteration); only the interior-point systems avoid forming :math:`m \times m`
-  matrices beyond 500 rows.
 - Line searches on the :math:`\ell_1` merit are slow to restore feasibility from a far infeasible start.
