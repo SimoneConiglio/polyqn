@@ -376,8 +376,13 @@ Volumes and evaluations with ``stall`` (one factorisation per evaluation):
 30         0.469 / 49             0.453 / 63 (0.9)       0.453 / 69 (0.8)
 40         0.458 / 82             0.457 / 65 (0.95)      0.457 / 150 (0.8)
 50         0.461 / 134            0.469 / 86 (0.95)      0.455 / 155 (0.8)
-80         0.441 / 210            not run                not run
+80         0.440 / 250            not run                not run
+100        0.434 / 500 (*)        not run                not run
 =========  =====================  =====================  =====================
+
+(*) Not converged: the run reached its limit of 500 evaluations (98 minutes) with a violation of
+:math:`2\cdot10^{-2}`, against the :math:`10^{-3}` that ``stall`` requires, so this volume is not that of
+a feasible design.
 
 From the start 1, :math:`N=30` ends at a slightly worse local minimum than from the two others.
 
