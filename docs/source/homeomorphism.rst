@@ -289,6 +289,34 @@ What was needed near the solution:
 * an iterative refinement of the step so that the landing rows hold to round-off (otherwise the map
   bends the residual against the faces and the linearisation of the nonlinear rows is lost).
 
+Experiments E2 and E3 (nonlinear constraints, up to 3000 variables)
+-------------------------------------------------------------------
+
+Same instances, budgets and rules as the reference runs (``research/run_nl_exp.py``). E2 varies
+:math:`n` from 10 to 3000 (30 runs), E3 varies the number of constraints from 3 to 900 at
+:math:`n=500` (18 runs). HomeoQN stops on its own test, with a violation below :math:`10^{-6}`, on
+the 48 runs. Evaluations needed to come within :math:`10^{-6}\max(1,|f^\star|)` of the best value
+found:
+
+==========  ==============  ==============  ==============  ==============
+solver      E2 reached      E2 median       E3 reached      E3 median
+==========  ==============  ==============  ==============  ==============
+HomeoQN     20/30           13              18/18           16
+PolyQN      20/30           13              18/18           14
+IPOPT_LM    28/30           21              18/18           29
+SLSQP       20/24           37              not run         not run
+==========  ==============  ==============  ==============  ==============
+
+* The ten E2 runs not reached are all on the ``chained`` problem, which has two local minima, 0 and
+  6.2325. HomeoQN and PolyQN end at the second one from every start; IPOPT_LM and SLSQP sometimes
+  find the first.
+* With 900 constraints for 500 variables HomeoQN needs 39 to 41 evaluations, PolyQN 14.
+* HomeoQN stops earlier than the others: median stationarity residual :math:`3\cdot10^{-4}` to
+  :math:`4\cdot10^{-4}` on the ``sparse_qc`` problems. At a tolerance of :math:`10^{-8}` it reaches
+  6 runs of E2 and 10 of E3, PolyQN 14 and 18.
+* Its linear algebra is dense here: 42 s at :math:`n=3000` with 900 constraints, against 1.7 s for
+  PolyQN and 4.3 s for IPOPT_LM (reference times recorded in an earlier run).
+
 CUTEst (linearly constrained set)
 ---------------------------------
 
