@@ -84,12 +84,26 @@ class _Identity:
         self.A = sp.csr_matrix((0, n))
 
 
-def homeo_nl(prob, cons, memory=10, max_eval=3000, ftol=1e-10, ctol=1e-7, eps_act=1e-2, box_radius=1e3,
-             verbose=False):
+def homeo_nl(prob, cons, memory=10, max_eval=3000, ftol=1e-10, ctol=1e-8, eps_act=1e-2, box_radius=1e3,
+             verbose=False, tol=1e-9, stall=None):
     """``prob``: a Problem with the linear constraints. ``cons``: function x -> (c, J, is_eq) of the
     nonlinear constraints (c_eq = 0, c_ineq <= 0), or a matrix-free object with ``c(x)``,
     ``jvp(x, v) = J v``, ``vjp(x, W) = J^T W`` (W a vector or an m x k matrix) and ``is_eq``: then the
-    Jacobian is never formed, only its rows in the active set (see :class:`_Jac`)."""
+    Jacobian is never formed, only its rows in the active set (see :class:`_Jac`).
+
+    Stops when the predicted decrease of the merit is below ``tol (1 + |merit|)`` at a point whose
+    nonlinear violation is below ``ctol``; also when the merit gains less than ``ftol`` in relative
+    value, or the step vanishes, under the same violation.
+
+    Every such stop is confirmed with a fresh metric (|g|/L I, no pairs): refused, and the iterations
+    restarted from that metric, if its step still predicts a decrease above ``1000 tol``.
+
+    ``stall = (rtol, window, vmax)`` adds an engineering stop for costly problems: the objective varied
+    by less than ``rtol`` (relative) over the last ``window`` iterations, feasible or not, and the
+    current violation is at most ``vmax``, and a restart from a fresh metric gained less than ``rtol``
+    too. (A loose ``tol`` is no substitute: the predicted decrease
+    can be small at one isolated iterate, far from the end. Nor is the best feasible value: it stands
+    still while the iterates make progress through slightly infeasible points.)"""
     matfree = hasattr(cons, "jvp")
     lb0, ub0 = np.asarray(prob.lb, float), np.asarray(prob.ub, float)
     has_lin_ineq = (prob.A_ub is not None and prob.A_ub.shape[0] > 0) or np.isfinite(lb0).any() or np.isfinite(ub0).any()
@@ -162,6 +176,7 @@ def homeo_nl(prob, cons, memory=10, max_eval=3000, ftol=1e-10, ctol=1e-7, eps_ac
     # B0 = |g| / L I: a first step of length L = max(1, D / 10): unit length as in PolyQN, longer when the
     # polytope is large (D / 10 alone made the first steps too short on small or unbounded domains)
     ql = CompactLBFGS(n, memory=memory, gamma=np.linalg.norm(g) / max(1.0, 0.1 * D) + 1e-12)
+    gamma0, restarts, small_msg = ql.gamma, 0, None
     act = np.array([], dtype=int)
     act_nl = np.flatnonzero(is_eq)
     msg = "max evaluations"
@@ -175,16 +190,22 @@ def homeo_nl(prob, cons, memory=10, max_eval=3000, ftol=1e-10, ctol=1e-7, eps_ac
 
     warm = {"delta": 0.1 * D}  # trust radius of the elastic QP (Fletcher's Sl1QP), flag of its use
     warm["mu"] = warm["mu0"] = _initial_cap(g, J, c, is_eq)
+    f_hist, f_stall = [], None  # objective of the iterates, value at the last plateau (``stall``)
     ref_hist = []  # last merit values, for the non-monotone (Grippo-Lampariello-Lucidi) test
     while nf[0] < max_eval:
         it += 1
         eps_s = eps_act * D
         if A is not None:
             act = act[s[act] <= eps_s]
+            # the map keeps every slack above eps / lambda (weight 0): the step aims at that reachable
+            # face, not at slack 0, otherwise the shortfall comes back as a violation of the nonlinear rows
+            sr = np.maximum(s - cm.eps / lam, 0.0)
+        else:
+            sr = None
         near_nl = np.flatnonzero(is_eq | (c >= -eps_act * (1.0 + np.abs(c))))
         act_nl = np.union1d(np.flatnonzero(is_eq), np.intersect1d(act_nl, near_nl))
         all_nl = np.arange(mnl)  # the step may add any row whose linearisation it crosses
-        d, act, act_nl, z_lin, z_nl = _steered_step(ql, g, cm.A if A is not None else None, act, s, eps_s, J, c, is_eq,
+        d, act, act_nl, z_lin, z_nl = _steered_step(ql, g, cm.A if A is not None else None, act, sr, eps_s, J, c, is_eq,
                                             act_nl, all_nl, warm, ctol)
         # Powell's merit weights
         rho = np.maximum(2.0 * np.abs(z_nl), 0.5 * (rho + 2.0 * np.abs(z_nl)))
@@ -194,18 +215,39 @@ def homeo_nl(prob, cons, memory=10, max_eval=3000, ftol=1e-10, ctol=1e-7, eps_ac
         dphi = g @ d - rho @ (v - vlin)
         if dphi >= 0:
             ql = CompactLBFGS(n, memory=memory, gamma=ql.gamma)
-            d, act, act_nl, z_lin, z_nl = _steered_step(ql, g, cm.A if A is not None else None, act, s, eps_s, J, c, is_eq,
+            d, act, act_nl, z_lin, z_nl = _steered_step(ql, g, cm.A if A is not None else None, act, sr, eps_s, J, c, is_eq,
                                                 act_nl, all_nl, warm, ctol)
             rho = np.maximum(2.0 * np.abs(z_nl), rho)
             phi = f + rho @ v
             vlin = viol_of(c + J.mv(d)) if warm.get("fallback") else 0.0
             dphi = g @ d - rho @ (v - vlin)
+        stop = small_msg
         if np.abs(d).max() <= 1e-10 * (1.0 + np.abs(y).max()) and v.max(initial=0.0) <= ctol:
-            msg = "small step"
-            break
-        if v.max(initial=0.0) <= 1e-6 and abs(dphi) <= 1e-7 * (1.0 + abs(phi)):
-            msg = "converged (predicted decrease at round-off)"
-            break
+            stop = "small step"
+        elif v.max(initial=0.0) <= ctol and abs(dphi) <= tol * (1.0 + abs(phi)):
+            stop = "converged (predicted decrease at round-off)"
+        small_msg = None
+        if stop is not None:
+            if ql.n_pairs == 0 and ql.gamma <= gamma0 or restarts >= 5:
+                msg = stop
+                break
+            # confirm with a fresh metric, cap and weights: a secant metric that has blown up makes
+            # every step tiny and looks like convergence. No evaluation, one more step computation.
+            warm["mu"] = warm["mu0"]
+            q0 = CompactLBFGS(n, memory=memory, gamma=gamma0)
+            d0, act0, nl0, zl0, z0 = _steered_step(q0, g, cm.A if A is not None else None, act, sr, eps_s, J, c,
+                                                   is_eq, act_nl, all_nl, warm, ctol)
+            vlin = viol_of(c + J.mv(d0)) if warm.get("fallback") else 0.0
+            rho0 = 2.0 * np.abs(z0)
+            dphi0 = g @ d0 - rho0 @ (v - vlin)
+            if abs(dphi0) <= 1e3 * tol * (1.0 + abs(phi)):
+                msg = stop
+                break
+            restarts += 1
+            ql, d, act, act_nl, z_lin, z_nl = q0, d0, act0, nl0, zl0, z0
+            rho = rho0
+            phi, dphi = f + rho @ v, dphi0
+            ref_hist = []
         Jtz_old = J.rmv(z_nl)  # before any trial point (matrix-free: the current factorisation)
         dw = lam * (-(cm.A @ d)) if A is not None else None
         alpha, accepted, soc_done = 1.0, False, False
@@ -230,8 +272,8 @@ def homeo_nl(prob, cons, memory=10, max_eval=3000, ftol=1e-10, ctol=1e-7, eps_ac
             if m1 <= phi + 1e-13 * (1.0 + abs(phi)) and viol_of(c1).max(initial=0.0) < v.max(initial=0.0):
                 accepted = True
                 break
-            if nf[0] >= max_eval:
-                break
+            if nf[0] >= max_eval or alpha * abs(dphi) <= 1e-15 * (1.0 + abs(phi)):
+                break  # budget spent, or the gain sought is below rounding
             if ls_it == 0:
                 m1_plain = m1
             if ls_it == 0 and not soc_done and act_nl.size:
@@ -264,7 +306,12 @@ def homeo_nl(prob, cons, memory=10, max_eval=3000, ftol=1e-10, ctol=1e-7, eps_ac
                 # the quasi-Newton step was poor: restart the memory (scaled gradient metric) and retry
                 ql = CompactLBFGS(n, memory=memory, gamma=ql.gamma)
                 continue
-            msg = "converged (no further decrease, feasible)" if v.max(initial=0.0) <= 1e-6 else "line search failed"
+            if ql.gamma > gamma0 and restarts < 5 and nf[0] < max_eval:
+                # scaling, cap and weights may be inflated too: once more from their initial values
+                restarts += 1
+                ql, warm["mu"], rho, ref_hist = CompactLBFGS(n, memory=memory, gamma=gamma0), warm["mu0"], 0.0 * rho, []
+                continue
+            msg = "converged (no further decrease, feasible)" if v.max(initial=0.0) <= ctol else "line search failed"
             break
         if warm.get("fallback"):
             # the line search globalises; the radius only keeps the elastic step where the
@@ -287,9 +334,20 @@ def homeo_nl(prob, cons, memory=10, max_eval=3000, ftol=1e-10, ctol=1e-7, eps_ac
         if A is not None:
             w = w_try / w_try.sum()
         y, lam, s, f, g, c, J = y1, lam1, s1, f1, g1, c1, J1
-        if small:
-            msg = "small decrease"
-            break
+        small_msg = "small decrease" if small else None  # confirmed at the next step
+        if stall is not None:
+            rtol, window, vmax = stall
+            f_hist.append(f)
+            recent = f_hist[-window - 1:]
+            if len(recent) == window + 1 and viol_of(c).max(initial=0.0) <= vmax \
+                    and max(recent) - min(recent) <= rtol * abs(f):
+                if f_stall is not None and f_stall - f <= rtol * abs(f):
+                    msg = "stalled (objective steady over the window, twice)"
+                    break
+                # first plateau, or progress since the last one: restart from a fresh metric, cap and
+                # weights (a spoiled metric gives tiny steps, hence a plateau); stop if it does not help
+                f_stall, f_hist = f, []
+                ql, warm["mu"], rho, ref_hist = CompactLBFGS(n, memory=memory, gamma=gamma0), warm["mu0"], 0.0 * rho, []
     x = lift(y)
     return dict(x=x, f=f, nfev=nf[0], nit=it, viol_nl=float(viol_of(c).max(initial=0.0)),
                 viol_lin=prob.violation(x), time=time.time() - t0, msg=msg, hist=hist)

@@ -245,26 +245,27 @@ SLSQP      150                         19
 IPOPT_LM   150                         24
 =========  ==========================  ======================
 
-Head to head with PolyQN, HomeoQN is cheaper on 105 runs, equal on 31 and dearer on 14 (geometric
-mean of PolyQN's cost over HomeoQN's: 1.17); its median cost is lower or equal on every problem:
+Head to head with PolyQN, HomeoQN is cheaper on 69 runs, equal on 59 and dearer on 22 (geometric
+mean of PolyQN's cost over HomeoQN's: 1.10); its median cost is lower or equal on every problem but
+HS043:
 
 =========  =======  ======  =====  ========
 problem    HomeoQN  PolyQN  SLSQP  IPOPT_LM
 =========  =======  ======  =====  ========
 HS006      24       24      23     24
-HS007      18       20      20     20
-HS010      22       24      27     28
+HS007      19       20      20     20
+HS010      24       24      27     28
 HS011      14       15      20     18
-HS014      14       16      15     16
+HS014      16       16      15     16
 HS021      11       17      11     38
 HS028      14       20      16     14
-HS035      12       16      16     26
-HS040      16       18      19     19
-HS043      18       18      27     28
+HS035      14       16      16     26
+HS040      17       18      19     19
+HS043      20       18      27     28
 HS048      16       20      20     20
 HS065      18       19      28     36
-HS071      15       16      20     27
-HS076      14       18      16     22
+HS071      16       16      20     27
+HS076      16       18      16     22
 Power2     10       12      13     26
 =========  =======  ======  =====  ========
 
@@ -310,7 +311,7 @@ SLSQP       20/24           37              not run         not run
 * The ten E2 runs not reached are all on the ``chained`` problem, which has two local minima, 0 and
   6.2325. HomeoQN and PolyQN end at the second one from every start; IPOPT_LM and SLSQP sometimes
   find the first.
-* With 900 constraints for 500 variables HomeoQN takes 12 to 13 evaluations, PolyQN 14. It took 39 to
+* With 900 constraints for 500 variables HomeoQN takes 14 to 15 evaluations to its stop, PolyQN 14. It took 39 to
   41 before *penalty steering*: the first linearisations are inconsistent, and the elastic QP returned
   multipliers at its cap, then fixed at :math:`10^6` (the true ones are about 17). They entered the
   secant pairs (:math:`\gamma` near :math:`10^6` instead of 10) and the merit weights, which took
@@ -319,11 +320,38 @@ SLSQP       20/24           37              not run         not run
   as in PolyQN. The predicted decrease of the merit also counts the violation the elastic step leaves.
   On the L-bracket (8 uniform starts) the change is neutral at :math:`N=30` (median 136 factorisations
   against 138) and dearer at :math:`N=40` (223 against 180); it removes one false convergence.
-* HomeoQN stops earlier than the others: median stationarity residual :math:`3\cdot10^{-4}` to
-  :math:`4\cdot10^{-4}` on the ``sparse_qc`` problems. At a tolerance of :math:`10^{-8}` it reaches
-  6 runs of E2 and 10 of E3, PolyQN 14 and 18.
-* Its linear algebra is dense here: 42 s at :math:`n=3000` with 900 constraints, against 1.7 s for
+* At a tolerance of :math:`10^{-8}` it reaches 14 runs of E2, as PolyQN, and 16 of E3, PolyQN 18. In
+  the two others PolyQN's value is that of a point violating the constraints by about
+  :math:`10^{-6}`.
+
+* Its linear algebra is dense here: 37 s at :math:`n=3000` with 900 constraints, against 1.7 s for
   PolyQN and 4.3 s for IPOPT_LM (reference times recorded in an earlier run).
+
+Stopping test
+-------------
+
+HomeoQN stops when the predicted decrease of the merit is below :math:`10^{-9}(1+|\phi|)` with a
+nonlinear violation below :math:`10^{-8}` (before: :math:`10^{-7}` and :math:`10^{-6}`). The median
+number of evaluations goes from 8 to 8 on E1, 13 to 14.5 on E2 and 14.5 to 18.5 on E3. Two corrections
+were needed.
+
+* *Reachable faces.* The map keeps every slack above :math:`\varepsilon/\lambda_i` (about
+  :math:`5\cdot10^{-9}` with 1000 variables), but the step aimed at slack 0. The shortfall came back as a
+  violation of the nonlinear rows of :math:`10^{-8}` that no step could remove. The step now aims at
+  :math:`s_i=\varepsilon/\lambda_i`.
+* *Confirmation.* A spoiled secant metric (scaling of :math:`10^{10}` on some L-bracket starts) makes every
+  step tiny, which looked like convergence: two runs at :math:`N=50` stopped at volumes 0.594 and 0.521
+  with a relative stationarity residual near 0.7. Every stop is now confirmed with the initial metric,
+  without any evaluation. If that step still predicts a decrease, the iterations restart from it. The
+  two runs then reach 0.466.
+
+Such tolerances make no engineering sense on the L-bracket. A loose tolerance on the predicted decrease
+is no substitute: it can be small at one isolated iterate, and the runs would stop up to 27 % above their
+final volume. The option ``stall`` stops when the volume varies by less than 0.2 % over 20 iterations with
+a violation below :math:`10^{-3}`, and does so again after a restart from the initial metric. On 13
+runs (:math:`N=30, 40, 50`, starts 0.65 to 1) eleven end within 1.5 % of the best volume the strict test
+gave from the same start, for about two thirds of its factorisations. Two starts at :math:`N=50` (0.8
+and 0.95) stop on a plateau near 0.56 and 0.59: this is not solved.
 
 CUTEst (linearly constrained set)
 ---------------------------------

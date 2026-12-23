@@ -153,7 +153,9 @@ def run_homeo(task):
     t0 = time.perf_counter()
     rec = dict(task, n=pb.n, m=pb.m, error="")
     try:
-        r = homeo_nl(prob, cons, max_eval=task["budget"])
+        # engineering stop: volume steady within rtol over a window of iterations, violation <= ctol
+        stall = (task["stall"], 20, task["ctol"]) if task.get("stall") else None
+        r = homeo_nl(prob, cons, max_eval=task["budget"], tol=1e-7, ctol=min(task["ctol"], 1e-6), stall=stall)
         rec["message"] = r["msg"]
     except Exception as err:  # noqa: BLE001
         rec["error"] = f"{type(err).__name__}: {str(err)[:200]}"
@@ -297,12 +299,14 @@ def main():
     ap.add_argument("--form", default="local", choices=["local", "uar", "ks"])
     ap.add_argument("--P", type=float, default=32.0)
     ap.add_argument("--correct", type=int, default=0, help="UAR: number of outer corrections (Le et al. 2010)")
+    ap.add_argument("--stall", type=float, default=0.0,
+                    help="HomeoQN: stop when the volume varies by less than this over 20 iterations (use 2e-3, --ctol 1e-3)")
     args = ap.parse_args()
     os.makedirs("results", exist_ok=True)
     for N in map(int, args.sizes.split(",")):
         for algo in args.algos.split(","):
             task = dict(N=N, algo=algo, sigma=args.sigma, x0=args.x0, budget=args.budget, ctol=args.ctol,
-                        timeout=args.timeout, form=args.form, P=args.P, correct=args.correct)
+                        timeout=args.timeout, form=args.form, P=args.P, correct=args.correct, stall=args.stall)
             rec = run(task)
             with open(args.out, "a") as fh:
                 fh.write(json.dumps(rec) + "\n")
