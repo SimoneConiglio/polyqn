@@ -245,28 +245,34 @@ SLSQP      150                         19
 IPOPT_LM   150                         24
 =========  ==========================  ======================
 
-Head to head with PolyQN, HomeoQN is cheaper on 93 runs, equal on 32 and dearer on 25 (geometric
-mean of PolyQN's cost over HomeoQN's: 1.11). Median cost per problem:
+Head to head with PolyQN, HomeoQN is cheaper on 98 runs, equal on 33 and dearer on 19 (geometric
+mean of PolyQN's cost over HomeoQN's: 1.16). Median cost per problem:
 
 =========  =======  ======  =====  ========
 problem    HomeoQN  PolyQN  SLSQP  IPOPT_LM
 =========  =======  ======  =====  ========
-HS006      28       24      23     24
-HS007      16       20      20     20
-HS010      22       24      27     28
+HS006      24       24      23     24
+HS007      18       20      20     20
+HS010      23       24      27     28
 HS011      14       15      20     18
-HS014      10       16      15     16
-HS021      16       17      11     38
-HS028      18       20      16     14
-HS035      17       16      16     26
+HS014      14       16      15     16
+HS021      8        17      11     38
+HS028      14       20      16     14
+HS035      13       16      16     26
 HS040      16       18      19     19
-HS043      20       18      27     28
+HS043      18       18      27     28
 HS048      16       20      20     20
-HS065      17       19      28     36
-HS071      14       16      20     27
-HS076      13       18      16     22
+HS065      20       19      28     36
+HS071      15       16      20     27
+HS076      14       18      16     22
 Power2     10       12      13     26
 =========  =======  ======  =====  ========
+
+HS006 and HS043 have neither bounds nor linear constraints: the map is the identity there and the
+two methods differ only in their SQP layer. HomeoQN was dearer on them (28 and 20) because of two
+details, now aligned with PolyQN: the initial metric :math:`B_0=|g|\,I` (it was :math:`|g|/(0.1D)\,I`,
+first steps four times too short) and the backtracking, by quadratic interpolation of the merit
+safeguarded in :math:`[0.1,0.5]` instead of halving.
 
 What was needed near the solution:
 

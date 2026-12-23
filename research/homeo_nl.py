@@ -111,7 +111,8 @@ def homeo_nl(prob, cons, memory=10, max_eval=3000, ftol=1e-10, ctol=1e-7, eps_ac
     mnl = len(c)
     rho = np.zeros(mnl)
     z_nl = np.zeros(mnl)
-    ql = CompactLBFGS(n, memory=memory, gamma=np.linalg.norm(g) / (0.1 * D) + 1e-12)
+    # B0 = |g| I: a first step of unit length, as in PolyQN (|g| / (0.1 D) gave steps too short)
+    ql = CompactLBFGS(n, memory=memory, gamma=np.linalg.norm(g) + 1e-12)
     act = np.array([], dtype=int)
     act_nl = np.flatnonzero(is_eq)
     msg = "max evaluations"
@@ -192,7 +193,10 @@ def homeo_nl(prob, cons, memory=10, max_eval=3000, ftol=1e-10, ctol=1e-7, eps_ac
                     dcur = d + d2
                     dwcur = lam * (-(cm.A @ dcur)) if A is not None else None
                     continue
-            alpha *= 0.5
+            # quadratic interpolation of the merit along the step, safeguarded in [0.1, 0.5]
+            den = 2.0 * (m1 - phi - min(dphi, 0.0) * alpha)
+            q = -min(dphi, 0.0) * alpha / den if den > 0 else 0.5
+            alpha *= max(0.1, min(0.5, q))
         if not accepted:
             msg = "converged (no further decrease, feasible)" if v.max(initial=0.0) <= 1e-6 else "line search failed"
             break
