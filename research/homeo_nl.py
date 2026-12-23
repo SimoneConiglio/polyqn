@@ -123,6 +123,7 @@ def homeo_nl(prob, cons, memory=10, max_eval=3000, ftol=1e-10, ctol=1e-7, eps_ac
     def merit(f, c):
         return f + rho @ viol_of(c)
 
+    ref_hist = []  # last merit values, for the non-monotone (Grippo-Lampariello-Lucidi) test
     while nf[0] < max_eval:
         it += 1
         eps_s = eps_act * D
@@ -133,7 +134,7 @@ def homeo_nl(prob, cons, memory=10, max_eval=3000, ftol=1e-10, ctol=1e-7, eps_ac
         d, act, act_nl, z_lin, z_nl = _step(ql, g, cm.A if A is not None else None, act, s, eps_s, J, c, is_eq,
                                             act_nl, near_nl)
         # Powell's merit weights
-        rho = np.maximum(np.abs(z_nl), 0.5 * (rho + np.abs(z_nl)))
+        rho = np.maximum(2.0 * np.abs(z_nl), 0.5 * (rho + 2.0 * np.abs(z_nl)))
         v = viol_of(c)
         phi = f + rho @ v
         dphi = g @ d - rho @ v
@@ -141,7 +142,7 @@ def homeo_nl(prob, cons, memory=10, max_eval=3000, ftol=1e-10, ctol=1e-7, eps_ac
             ql = CompactLBFGS(n, memory=memory, gamma=ql.gamma)
             d, act, act_nl, z_lin, z_nl = _step(ql, g, cm.A if A is not None else None, act, s, eps_s, J, c, is_eq,
                                                 act_nl, near_nl)
-            rho = np.maximum(np.abs(z_nl), rho)
+            rho = np.maximum(2.0 * np.abs(z_nl), rho)
             phi = f + rho @ v
             dphi = g @ d - rho @ v
         if np.abs(d).max() <= 1e-10 * (1.0 + np.abs(y).max()) and v.max(initial=0.0) <= ctol:
@@ -162,7 +163,10 @@ def homeo_nl(prob, cons, memory=10, max_eval=3000, ftol=1e-10, ctol=1e-7, eps_ac
                 trial = evaluate(None, y + alpha * dcur)
             y1, lam1, s1, f1, g1, c1, J1, _ = trial
             m1 = merit(f1, c1)
-            if m1 <= phi + 1e-4 * alpha * min(dphi, 0.0):
+            ref = phi
+            if alpha == 1.0 and v.max(initial=0.0) <= 1e-3 and viol_of(c1).max(initial=0.0) <= 0.5 * v.max(initial=0.0):
+                ref = max([phi] + ref_hist[-3:])  # Maratos: full step that restores feasibility
+            if m1 <= ref + 1e-4 * alpha * min(dphi, 0.0):
                 accepted = True
                 break
             # at round-off level: accept a step that does not worsen the merit beyond rounding
@@ -196,6 +200,7 @@ def homeo_nl(prob, cons, memory=10, max_eval=3000, ftol=1e-10, ctol=1e-7, eps_ac
         sy_ = (g1 + J1.T @ z_nl) - (g + J.T @ z_nl)
         ql.update(sx, sy_)
         phi1 = merit(f1, c1)
+        ref_hist.append(phi)
         if verbose:
             print(f"it {it:3d} nf {nf[0]:4d} f {f1:.10g} viol {viol_of(c1).max(initial=0):.1e} "
                   f"|act| {act.size}+{act_nl.size} alpha {alpha:.2g}")
@@ -254,4 +259,14 @@ def _solve(ql, g, M, r):
     tau = 1e-10 * ql.H_mul(np.ones(M.shape[1]) / np.sqrt(M.shape[1])).__abs__().max() * rn
     op = spla.LinearOperator((k, k), matvec=lambda z: M @ ql.H_mul(M.T @ z) + tau * z, dtype=float)
     z, _ = spla.cg(op, -(M @ Hg) - r, rtol=1e-12, maxiter=20 * k + 100)
-    return -(Hg + ql.H_mul(M.T @ z)), z
+    d = -(Hg + ql.H_mul(M.T @ z))
+    # iterative refinement: the constraints M d = r must hold to round-off (the map bends any
+    # residual against the faces, which spoils the linearisation of the nonlinear rows)
+    for _ in range(3):
+        res = r - M @ d
+        if np.abs(res).max() <= 1e-14 * (1.0 + np.abs(r).max()):
+            break
+        dz, _ = spla.cg(op, -res, rtol=1e-14, maxiter=20 * k + 100)
+        z = z + dz
+        d = d - ql.H_mul(M.T @ dz)
+    return d, z

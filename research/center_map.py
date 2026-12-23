@@ -48,6 +48,7 @@ class CenterMap:
         self.xr = np.asarray(x_ref, float).copy()
         self.delta = 1.0 if delta is None else float(delta)
         self.eps, self.tol, self.max_newton = eps, tol, max_newton
+        self.accept = 1e-11  # error accepted when max_newton is reached (then the fallbacks run)
         self.x, self.lam = None, None
         self.newton_total = 0
         self._K = None
@@ -106,7 +107,7 @@ class CenterMap:
                 ap = ad = min(ap, ad)
             x, s, lam = x + ap * dx, s + ap * ds, lam + ad * dlam
             self.newton_total += 1
-        return err < 1e-8, x, lam, s, err
+        return err < self.accept, x, lam, s, err
 
     def _primal(self, x, wt, max_iter=300):
         """Damped Newton on F(x) = -sum w_i log s_i(x) with backtracking (globally convergent:
@@ -145,11 +146,11 @@ class CenterMap:
                         break
                 t *= 0.5
             else:
-                return err < 1e-8, x, wt / s, s, err
+                return err < self.accept, x, wt / s, s, err
             x, s, F = x + t * dx, s1, F1
             self.newton_total += 1
         lam = wt / s
-        return err < 1e-8, x, lam, s, err
+        return err < self.accept, x, lam, s, err
 
     def __call__(self, w):
         wt = np.asarray(w, float) + self.eps

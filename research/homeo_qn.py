@@ -34,12 +34,14 @@ from center_map import WACMap, as_polytope  # noqa: E402
 from polyqn import CompactLBFGS  # noqa: E402
 
 
-def homeo_qn(prob, keep_act=True, memory=10, max_eval=2000, gtol=1e-8, ftol=1e-9, eps_act=1e-2, pull=1e-3,
+def homeo_qn(prob, keep_act=True, memory=10, max_eval=2000, gtol=1e-8, ftol=1e-9, eps_act=1e-2, pull=1e-9,
              verbose=False, box_radius=10.0, max_box_radius=1e6):
     """HomeoQN. When the polytope is unbounded, an artificial box of radius box_radius (1 + |x0|_inf)
     is added; if it is active at the end, the run continues from there with a box 100 times wider
     (up to max_box_radius). A tight box keeps the map well conditioned."""
     nf_total, hist_all, t0 = 0, [], time.time()
+    orig = prob
+    prob, c, S = _scaled(prob)
     q = prob
     while True:
         r = _homeo_qn(q, keep_act, memory, max_eval - nf_total, gtol, ftol, eps_act, pull, verbose, box_radius)
@@ -50,8 +52,37 @@ def homeo_qn(prob, keep_act=True, memory=10, max_eval=2000, gtol=1e-8, ftol=1e-9
         box_radius *= 100
         q = copy.copy(prob)
         q.x0 = r["x"]
-    r.update(nfev=nf_total, hist=hist_all, time=time.time() - t0)
+    x = c + S * r["x"]
+    r.update(x=x, viol=orig.violation(x), nfev=nf_total, hist=hist_all, time=time.time() - t0)
     return r
+
+
+def _scaled(prob):
+    """Diagonal change of variables x = S u: S_j = max(1, ub_j - lb_j) when both bounds are finite,
+    max(1, 1 + |x0_j|) otherwise (large ranges brought to order one, small ones left alone)."""
+    lb, ub = np.asarray(prob.lb, float), np.asarray(prob.ub, float)
+    x0 = np.asarray(prob.x0, float)
+    fin = np.isfinite(lb) & np.isfinite(ub)
+    S = np.maximum(1.0, np.where(fin, ub - lb, 1.0 + np.abs(x0)))  # only widen, never shrink
+    if np.allclose(S, 1.0):
+        return prob, np.zeros(prob.n), np.ones(prob.n)
+    c = np.zeros(prob.n)
+    q = copy.copy(prob)
+    Sd = sp.diags(S)
+    fg0 = prob.fg
+
+    def fg(u):
+        f, g = fg0(S * u)
+        return f, S * g
+
+    q.fg = fg
+    q.x0 = x0 / S
+    q.lb, q.ub = lb / S, ub / S
+    if prob.A_ub is not None:
+        q.A_ub = sp.csr_matrix(prob.A_ub) @ Sd
+    if prob.A_eq is not None:
+        q.A_eq = sp.csr_matrix(prob.A_eq) @ Sd
+    return q, c, S
 
 
 def _homeo_qn(prob, keep_act, memory, max_eval, gtol, ftol, eps_act, pull, verbose, box_radius):
@@ -70,6 +101,12 @@ def _homeo_qn(prob, keep_act, memory, max_eval, gtol, ftol, eps_act, pull, verbo
         prob.lb = np.where(art_lb, orig.x0 - R, lb0)
         prob.ub = np.where(art_ub, orig.x0 + R, ub0)
     A, b, xp, Z = reduce_polytope(prob)
+    if Z is not None and Z.shape[1] == 0:
+        # the linear constraints leave a single point
+        t0 = time.time()
+        f, _ = prob.fg(xp)
+        return dict(x=xp, f=f, nfev=1, nit=0, viol=prob.violation(xp), time=time.time() - t0,
+                    msg="single feasible point", hist=[f], newton=0, artificial_bound_active=False)
     lift = (lambda y: xp + Z @ y) if Z is not None else (lambda y: y)
     y0 = np.linalg.lstsq(Z, prob.x0 - xp, rcond=None)[0] if Z is not None else prob.x0.astype(float).copy()
     cm = WACMap(A, b)
@@ -105,6 +142,7 @@ def _homeo_qn(prob, keep_act, memory, max_eval, gtol, ftol, eps_act, pull, verbo
         return y.copy(), cm.lam.copy(), cm.s.copy(), f, g
 
     y, lam, s, f, g = evaluate(w)
+    f_first = f
     n = len(y)
     ql = CompactLBFGS(n, memory=memory, gamma=np.linalg.norm(g) / (0.1 * D) + 1e-300)
     Aa_all = cm.A
@@ -123,7 +161,7 @@ def _homeo_qn(prob, keep_act, memory, max_eval, gtol, ftol, eps_act, pull, verbo
         if g @ d >= 0:  # not a descent direction: restart the memory
             ql = CompactLBFGS(n, memory=memory, gamma=ql.gamma)
             d, act = _active_step(ql, g, Aa_all, act, s, eps_s)
-        if np.abs(d).max() <= gtol * (1.0 + np.abs(y).max()) * D:
+        if np.all(np.abs(d) <= gtol * (1.0 + np.abs(y))):
             msg = "small step"
             break
         dw = lam * (-(cm.A @ d))
@@ -152,7 +190,7 @@ def _homeo_qn(prob, keep_act, memory, max_eval, gtol, ftol, eps_act, pull, verbo
         last_step = max(np.abs(sx).max(), 1e-16 * D)
         if verbose:
             print(f"it {it:3d} nf {nf[0]:4d} f {f1:.10g} |act| {act.size} alpha {alpha:.2g} step {last_step:.2e}")
-        small = small + 1 if abs(f - f1) <= ftol * (1.0 + abs(f)) else 0
+        small = small + 1 if abs(f - f1) <= ftol * max(abs(f), 1e-3 * abs(f_first), 1e-300) else 0
         w, y, lam, s, f, g = wt / wt.sum(), y1, lam1, s1, f1, g1
         if small >= 1:
             msg = "small decrease"
@@ -295,9 +333,14 @@ def reduce_polytope(prob, tol=1e-9):
         tight_lp = True
     for _ in range(3):
         if Ae.shape[0]:
-            xp = np.linalg.lstsq(Ae, be, rcond=None)[0]
-            _, sv, Vt = np.linalg.svd(Ae)
-            r = int((sv > 1e-12 * sv[0]).sum())
+            rn = np.linalg.norm(Ae, axis=1)
+            rn = np.where(rn > 0, rn, 1.0)
+            Aen, ben = Ae / rn[:, None], be / rn
+            # particular solution next to x0 (x0 usually satisfies the equalities to round-off)
+            x0 = np.asarray(prob.x0, float)
+            xp = x0 - np.linalg.lstsq(Aen, Aen @ x0 - ben, rcond=None)[0]
+            _, sv, Vt = np.linalg.svd(Aen)
+            r = int((sv > 1e-10 * sv[0]).sum())
             Z = Vt[r:].T
         else:
             xp, Z = np.zeros(n), None
@@ -316,7 +359,15 @@ def reduce_polytope(prob, tol=1e-9):
                       A_ub=sp.hstack([A, sp.eye(m), sp.csr_matrix(-b.reshape(-1, 1))]).tocsr(), b_ub=np.zeros(m),
                       bounds=[(None, None)] * k + [(0.0, 1.0)] * m + [(1.0, None)], method="highs")
         if res.status != 0:
-            raise ValueError("infeasible polytope")
+            # numerical trouble in the homogenised form: the plain one, max sum t, A y + t <= b
+            res = linprog(np.r_[np.zeros(k), -np.ones(m)], A_ub=sp.hstack([A, sp.eye(m)]).tocsr(), b_ub=b,
+                          bounds=[(None, None)] * k + [(0.0, 1.0)] * m, method="highs")
+            if res.status != 0:
+                raise ValueError("the linear constraints are infeasible")
+            res.x = np.r_[res.x, 1.0]
+            t = res.x[k:k + m]
+            scale_t = np.maximum(1e-300, t.max())
+            res.x[k:k + m] = np.where(t > 1e-9 * (1.0 + np.abs(b)), 1.0, 0.0)
         t = res.x[k:k + m]
         tight = (t <= 0.5) & ~zero
         if not tight.any():
