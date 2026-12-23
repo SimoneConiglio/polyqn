@@ -256,33 +256,38 @@ CUTEst (linearly constrained set)
 
 HomeoQN on the 129 linearly constrained S2MPJ/CUTEst problems with :math:`n\le 200` (budget
 :math:`100(n+1)` evaluations, 30 s), same starting points as the other solvers. Solved: the best
-feasible value within :math:`\tau\,|f_0-f^\star|` of the best value any solver found.
+feasible value within :math:`\tau\,|f_0-f^\star|` of the best value any run found. Three successive
+versions of HomeoQN:
 
-=============  ======================  ======================  ======================
-solver         :math:`\tau=10^{-3}`    :math:`\tau=10^{-5}`    :math:`\tau=10^{-7}`
-=============  ======================  ======================  ======================
-PolyQN         116                     113                     97
-NLOPT_SLSQP    107                     106                     100
-SLSQP          106                     106                     99
-HomeoQN        91                      87                      78
-NLOPT_MMA      39                      36                      34
-=============  ======================  ======================  ======================
+==================  ======================  ======================  ======================
+solver              :math:`\tau=10^{-3}`    :math:`\tau=10^{-5}`    :math:`\tau=10^{-7}`
+==================  ======================  ======================  ======================
+PolyQN              115                     112                     96
+NLOPT_SLSQP         107                     106                     100
+SLSQP               106                     106                     99
+NLOPT_MMA           39                      36                      34
+HomeoQN, first      71                      67                      57
+HomeoQN, second     91                      87                      78
+**HomeoQN, final**  **113**                 **111**                 **96**
+==================  ======================  ======================  ======================
 
-On the 78 problems solved by both at :math:`10^{-5}`, HomeoQN and PolyQN cost the same (geometric-mean
-ratio 1.03; HomeoQN cheaper on 28, equal on 14). The gap in robustness has two causes, both in the map
-rather than in the method:
+First to second: implicit equalities detected (22 "no interior point" failures removed). Second to
+final: the robust map described below (the 23 Newton failures removed). The final version runs
+without error on 126 problems out of 128 (NASH: polytope reported infeasible; SOSQP1: an empty array
+after reduction; WATER fails in its own code at the start).
 
-* the inner Newton of the map fails on 25 problems (the LISWET family, QPBAND, the BLEND problems,
-  AVGAS, HS268, PENTAGON...), mostly degenerate polytopes with many nearly parallel faces;
-* about ten problems stop after one or two evaluations (AVION2, HS54, EXPFITB...), a stopping-test
-  issue at the start.
+On the 101 problems that HomeoQN and PolyQN both solve at :math:`10^{-5}`, HomeoQN is cheaper
+(geometric-mean evaluation ratio 0.93): cheaper on 48, equal on 24, dearer on 29. Ten problems are
+solved only by HomeoQN, eleven only by PolyQN. Still unsolved although the run ends normally:
+AVION2, HS41, HS54, HS55, RDW2D51F, STANCMIN (stop after one or two evaluations, a stopping test
+at the start), HIMMELBJ, HS105, HS118, HUESTIS, HUESmMOD, NCVXQP1, PENTAGON, QPNBLEND, TARGUS.
 
-Implicit equalities (fixed variables, rows tight on the whole polytope), which made 22 problems fail
-in the first run, are now detected and moved to the null space.
+Implicit equalities (fixed variables, rows tight on the whole polytope) are detected by one linear
+programme and moved to the null space.
 
-Robustness of the map (after this run, checked on synthetic copies of the failing geometries:
+Robustness of the map (developed on synthetic copies of the failing geometries:
 third- and fourth-difference cones as in LISWET, banded rows as in QPBAND, a free 6-variable
-polytope with 15 rows; CUTEst not rerun yet). The failures had three causes, now removed:
+polytope with 15 rows, then confirmed on CUTEst above). The failures had three causes, now removed:
 
 * *scale*: the artificial box on unbounded polytopes was at :math:`10^3(1+|x_0|_\infty)`, so slacks
   ranged over 15 decades and :math:`b-Ax` lost its digits. The box is now at :math:`10(1+|x_0|_\infty)`
