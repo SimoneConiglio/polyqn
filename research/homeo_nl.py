@@ -257,10 +257,13 @@ def homeo_nl(prob, cons, memory=10, max_eval=3000, ftol=1e-10, ctol=1e-7, eps_ac
             msg = "converged (no further decrease, feasible)" if v.max(initial=0.0) <= 1e-6 else "line search failed"
             break
         if warm.get("fallback"):
-            if alpha == 1.0 and not soc_done:
+            # the line search globalises; the radius only keeps the elastic step where the
+            # linearisations hold: it grows after a full step (with or without the second-order
+            # correction), shrinks to the accepted length otherwise, never below 1e-3 D
+            if alpha == 1.0:
                 warm["delta"] = min(2.0 * warm["delta"], 10.0 * D)
             else:
-                warm["delta"] = max(0.5 * np.abs(y1 - y).max(), 1e-8 * D)
+                warm["delta"] = max(np.abs(y1 - y).max(), 1e-3 * D)
         # Lagrangian-gradient difference (the linear constraints cancel)
         sx = y1 - y
         sy_ = (g1 + J1.rmv(z_nl)) - (g + Jtz_old)
