@@ -11,9 +11,10 @@ from structures import FAMILIES, kkt_residual, load  # noqa: E402
 from structures.beam import Cantilever  # noqa: E402
 from structures.plate import EY, NU, PRESSURE, SIDE, Plate  # noqa: E402
 from structures.truss import Truss  # noqa: E402
+from structures.wingbox import E as EW, SPAN, WingBox  # noqa: E402
 
 SPLITS = ("tuning", "validation")
-HIDDEN = [f for f in FAMILIES if f not in ("B1v", "B2", "B3", "C")]
+HIDDEN = [f for f in FAMILIES if f not in ("B1v", "B2", "B3", "C", "D")]
 
 
 @pytest.mark.parametrize("split", SPLITS)
@@ -137,3 +138,40 @@ def test_plate_series(support, w, m):
     else:
         got = v[-1]
     assert got == pytest.approx(vm, rel=0.01)
+
+
+@pytest.mark.parametrize("config", ["cantilever", "propped"])
+def test_wingbox_beam(config):
+    """Moments and tip deflection against an independent beam model (cubic elements, exact nodal loads)."""
+    p = WingBox(60, 2, config)
+    q = p._state(p.starts["uniform"] * np.repeat(np.linspace(1.3, 1.0, 60), 4)[None].repeat(3, 0).ravel())
+    N, l = p.N, p.l
+    K, F = np.zeros((2 * N + 2,) * 2), np.zeros(2 * N + 2)
+    ke = np.array([[12, 6 * l, -12, 6 * l], [6 * l, 4 * l * l, -6 * l, 2 * l * l],
+                   [-12, -6 * l, 12, -6 * l], [6 * l, 2 * l * l, -6 * l, 4 * l * l]]) / l**3
+    g, w = np.polynomial.legendre.leggauss(4)
+    for i in range(N):
+        d = slice(2 * i, 2 * i + 4)
+        K[d, d] += EW / q["phi"][i] * ke
+        for s, ws in zip((g + 1) / 2, w / 2):
+            load = 2 * 9.2e5 / SPAN * (1 - (i + s) * l / SPAN)
+            F[d] += ws * l * load * np.array([1 - 3 * s**2 + 2 * s**3, l * (s - 2 * s**2 + s**3),
+                                              3 * s**2 - 2 * s**3, l * (s**3 - s**2)])
+    free = np.setdiff1d(np.arange(2 * N + 2), [0, 1] + ([N // 2] if config == "propped" else []))
+    u = np.zeros(2 * N + 2)
+    u[free] = np.linalg.solve(K[np.ix_(free, free)], F[free])
+    assert q["tip"][0] == pytest.approx(u[-2], rel=5e-3)
+    i = np.arange(N)
+    mid = EW / q["phi"] * (u[2 * i + 3] - u[2 * i + 1]) / l  # mean moment of each bay
+    np.testing.assert_allclose(q["M"][0], mid, atol=2e-3 * np.abs(mid).max())
+
+
+def test_wingbox_equilibrium():
+    """The stresses balance the moment, without axial force."""
+    p = WingBox(4, 5, "propped")
+    x = p.starts["random"]
+    q = p._state(x)
+    t, h, s = p._split(x)
+    A = (p.w * (t + h * s / 150.0)).reshape(p.N, -1)
+    np.testing.assert_allclose((q["sig"] * A).sum(2), 0.0, atol=1e-6)
+    np.testing.assert_allclose(-(q["sig"] * A * p.z).sum(2), q["M"], rtol=1e-9)

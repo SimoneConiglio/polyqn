@@ -7,10 +7,12 @@ from .beam import Cantilever
 from .plate import Plate
 from .problem import HiddenLinear
 from .truss import Truss
+from .wingbox import WingBox
 
-SPLIT = {"tuning": {"A": "short", "B": "cantilever", "C": "simple"},
-         "validation": {"A": "vanderplaats", "B": "bridge", "C": "clamped"}}
-SIZES = {"A": {"S": 50, "M": 500, "L": 5000}, "B": {"S": 3, "M": 8, "L": 25}, "C": {"S": 10, "M": 32, "L": 100}}
+SPLIT = {"tuning": {"A": "short", "B": "cantilever", "C": "simple", "D": "cantilever"},
+         "validation": {"A": "vanderplaats", "B": "bridge", "C": "clamped", "D": "propped"}}
+SIZES = {"A": {"S": 50, "M": 500, "L": 5000}, "B": {"S": 3, "M": 8, "L": 25}, "C": {"S": 10, "M": 32, "L": 100},
+         "D": {"S": (4, 4), "M": (16, 10), "L": (52, 32)}}
 SLOPE = 0.1
 
 FAMILIES = {
@@ -24,6 +26,8 @@ FAMILIES = {
     "B3sym": lambda s, c: Truss(SIZES["B"][s], config=c, kind="B3", sym=True),
     "C": lambda s, c: Plate(SIZES["C"][s], c),
     "Cs": lambda s, c: Plate(SIZES["C"][s], c, slope=SLOPE),
+    "D": lambda s, c: WingBox(*SIZES["D"][s], c),
+    "Dr": lambda s, c: WingBox(*SIZES["D"][s], c, rules=True),
 }
 
 

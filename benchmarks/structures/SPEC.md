@@ -36,8 +36,10 @@ solveur qui traite exactement les contraintes linéaires.
 | B2sym, B3sym | aires égales des barres symétriques | environ n/2 égalités | comme B2, B3 | idem |
 | C | Plaque sous pression, une épaisseur et un von Mises par élément | 0 | n | meilleure valeur connue |
 | Cs | C et saut d'épaisseur limité entre voisins | environ 4 n | n | meilleure valeur connue |
+| D | Caisson simplifié à panneaux raidis, 3 variables par panneau, 2 cas de charge | 0 | 10 par panneau + 4 | meilleure valeur connue |
+| Dr | D et règles de conception linéaires | environ 4 par panneau | comme D | meilleure valeur connue |
 
-Non réalisées : D (panneaux raidis de caisson), E (topologie), F (L-bracket, à rattacher depuis `../lbracket`).
+Non réalisées : E (topologie), F (L-bracket, à rattacher depuis `../lbracket`).
 
 Pourquoi ces références sont valables :
 
@@ -48,6 +50,19 @@ Pourquoi ces références sont valables :
 - **B2, B3** : on retire la compatibilité et le flambement. Reste un problème convexe, dont l'optimum minore
   celui du problème réel. Ce n'est pas l'optimum : l'écart à la borne n'est pas une erreur du solveur.
 - **C** n'a pas de borne. « Meilleure valeur connue » veut dire la meilleure trouvée, sans garantie.
+- **D** n'a pas de borne non plus.
+
+Modèle de D (décision : partir d'un modèle simplifié ; formules dans `wingbox.py`) :
+
+- Caisson à N baies et Np panneaux par revêtement. Variables : épaisseur de peau, hauteur et épaisseur des
+  raidisseurs plats. Raidisseurs étalés, au pas fixe de 150 mm ; nervures tous les 600 mm.
+- Lignes : résistance, flambement de la peau entre raidisseurs, flambement du raidisseur, flambement en colonne entre
+  nervures (formules classiques, Timoshenko et Gere, *Theory of Elastic Stability*), flèche en bout.
+- Couplages : centre de gravité et inertie communs aux panneaux d'une baie ; flèche limitée entre les baies ; en
+  validation, un appui au quart de l'envergure rend le caisson hyperstatique et redistribue les moments.
+- Règles de Dr : h <= 12 s, s <= 2 t, écart d'épaisseur de peau entre baies d'au plus 2 mm par mètre.
+- Négligés : âmes et nervures, cisaillement et torsion dans les revêtements, interaction des flambements, inertie
+  propre des panneaux. Moment pris au milieu de chaque baie.
 
 Données choisies par nous, et non publiées :
 
@@ -60,13 +75,17 @@ Données choisies par nous, et non publiées :
   de la plaque ou du quart. Nous prenons 70 GPa, 0,3, 300 MPa, 1 à 20 mm et 320 mm pour la plaque entière.
   L'élément diffère aussi (Kirchhoff ACM contre coque d'ordre 3) : ne pas comparer les valeurs aux leurs.
 
+- **D** : toutes les données, d'un ordre de grandeur de moyen-courrier (demi-envergure 15 m, 920 kN). Charge, appui et flèches
+  limites (1 250 et 650 mm) réglés pour que flambement et flèche soient actifs ensemble à n = 96 ; une première version,
+  trop peu chargée, laissait les deux tiers des variables à leur borne en validation.
+
 ## 3. Tailles et répartition
 
-| Taille | A | B | C |
-|---|---|---|---|
-| S | n = 100 | 132 ou 135 | 100 |
-| M | 1 000 | 992 ou 1 000 | 1 024 |
-| L | 10 000 | environ 9 900 | 10 000 |
+| Taille | A | B | C | D |
+|---|---|---|---|---|
+| S | n = 100 | 132 ou 135 | 100 | 96 |
+| M | 1 000 | 992 ou 1 000 | 1 024 | 960 |
+| L | 10 000 | environ 9 900 | 10 000 | 9 984 |
 
 La répartition se fait par configuration, jamais par taille ni d'après des résultats :
 
@@ -75,6 +94,7 @@ La répartition se fait par configuration, jamais par taille ni d'après des ré
 | A | poutre courte (L = 300 cm, P = 80 kN) | données de Vanderplaats |
 | B | console, 2 cas de charge | pont, 3 cas de charge |
 | C | plaque simplement appuyée | plaque encastrée |
+| D | caisson console | caisson avec appui au quart |
 
 Un solveur ne se règle que sur les configurations de réglage. HomeoQN a déjà été mis au point sur le L-bracket :
 s'il est ajouté (F), il ira en réglage.
@@ -96,10 +116,10 @@ s'il est ajouté (F), il ira en réglage.
 4. **Trois coûts** : factorisations, seconds membres, temps. Une jacobienne pleine coûte min(n, m) seconds
    membres par cas de charge, un produit un seul : compter les évaluations seules cacherait cet écart.
 5. **Profils de performance** par coût et par niveau. Familles convexes et non convexes séparées ; variantes à
-   lignes linéaires (A, B1, sym, Cs) séparées et données sous les deux formes, explicite et cachée.
+   lignes linéaires (A, B1, sym, Cs, Dr) séparées et données sous les deux formes, explicite et cachée.
 6. **Optimalité** : résidu KKT avec les meilleurs multiplicateurs positifs, commun à tous (n de quelques centaines).
    Il est donné à côté du verdict sans y entrer.
-7. **Référence non certifiée** (B2, B3, C) : la meilleure valeur admissible de tous les solveurs et départs,
+7. **Référence non certifiée** (B2, B3, C, D) : la meilleure valeur admissible de tous les solveurs et départs,
    recalculée après la comparaison et publiée avec le nom du solveur qui l'a trouvée.
 8. **Réglages** : ceux par défaut de chaque solveur, plus au besoin un jeu fixé sur les cas de réglage. Écrits
    avant de lancer la validation.

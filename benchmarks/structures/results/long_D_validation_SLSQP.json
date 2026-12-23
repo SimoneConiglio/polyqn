@@ -1,0 +1,11 @@
+{
+ "size": "M",
+ "split": "validation",
+ "start": "uniform",
+ "seconds": 100.0,
+ "memory": 3.0,
+ "family": "D",
+ "solver": "SLSQP",
+ "cause": "time",
+ "message": "stopped after 100.0 s"
+}

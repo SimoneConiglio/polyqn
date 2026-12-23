@@ -1,9 +1,10 @@
-"""Cost of one evaluation. From benchmarks/: python -m structures.cost  -> results/cost.json"""
+"""Cost of one evaluation. From benchmarks/: python -m structures.cost [families]  -> results/cost[_families].json"""
 
 from __future__ import annotations
 
 import json
 import os
+import sys
 import time
 from pathlib import Path
 
@@ -26,7 +27,7 @@ def median(fun, k=3):
 def main():
     out = []
     print(f"{'instance':28s}{'n':>7s}{'m':>8s}{'linear':>7s}{'dofs':>7s}{'f+c':>9s}{'grad':>9s}{'jvp':>9s}{'vjp':>9s}  [ms]  dense J")
-    for f in FAMILIES:
+    for f in sys.argv[1:] or FAMILIES:
         for size in "SML":
             p = load(f, size, "validation")
             rng = np.random.default_rng(0)
@@ -43,7 +44,7 @@ def main():
             print(f"{r['instance']:28s}{r['n']:7d}{r['m']:8d}{r['linear']:7d}{r['dofs']:7d}"
                   + "".join(f"{1e3 * r[k]:9.2f}" for k in ("f_c", "grad", "jvp", "vjp"))
                   + f"        {'sparse' if p.jac_is_sparse else format(r['dense_jacobian_GB'], '.2f') + ' GB'}")
-    (Path(__file__).parent / "results" / "cost.json").write_text(json.dumps(out, indent=1))
+    (Path(__file__).parent / "results" / ("_".join(["cost", *sys.argv[1:]]) + ".json")).write_text(json.dumps(out, indent=1))
 
 
 if __name__ == "__main__":
