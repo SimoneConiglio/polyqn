@@ -245,8 +245,8 @@ SLSQP      150                         19
 IPOPT_LM   150                         24
 =========  ==========================  ======================
 
-Head to head with PolyQN, HomeoQN is cheaper on 107 runs, equal on 30 and dearer on 13 (geometric
-mean of PolyQN's cost over HomeoQN's: 1.16); its median cost is lower or equal on every problem:
+Head to head with PolyQN, HomeoQN is cheaper on 105 runs, equal on 31 and dearer on 14 (geometric
+mean of PolyQN's cost over HomeoQN's: 1.17); its median cost is lower or equal on every problem:
 
 =========  =======  ======  =====  ========
 problem    HomeoQN  PolyQN  SLSQP  IPOPT_LM
@@ -258,11 +258,11 @@ HS011      14       15      20     18
 HS014      14       16      15     16
 HS021      11       17      11     38
 HS028      14       20      16     14
-HS035      13       16      16     26
+HS035      12       16      16     26
 HS040      16       18      19     19
 HS043      18       18      27     28
 HS048      16       20      20     20
-HS065      17       19      28     36
+HS065      18       19      28     36
 HS071      15       16      20     27
 HS076      14       18      16     22
 Power2     10       12      13     26
@@ -301,7 +301,7 @@ found:
 ==========  ==============  ==============  ==============  ==============
 solver      E2 reached      E2 median       E3 reached      E3 median
 ==========  ==============  ==============  ==============  ==============
-HomeoQN     20/30           13              18/18           16
+HomeoQN     20/30           13              18/18           14
 PolyQN      20/30           13              18/18           14
 IPOPT_LM    28/30           21              18/18           29
 SLSQP       20/24           37              not run         not run
@@ -310,7 +310,15 @@ SLSQP       20/24           37              not run         not run
 * The ten E2 runs not reached are all on the ``chained`` problem, which has two local minima, 0 and
   6.2325. HomeoQN and PolyQN end at the second one from every start; IPOPT_LM and SLSQP sometimes
   find the first.
-* With 900 constraints for 500 variables HomeoQN needs 39 to 41 evaluations, PolyQN 14.
+* With 900 constraints for 500 variables HomeoQN takes 12 to 13 evaluations, PolyQN 14. It took 39 to
+  41 before *penalty steering*: the first linearisations are inconsistent, and the elastic QP returned
+  multipliers at its cap, then fixed at :math:`10^6` (the true ones are about 17). They entered the
+  secant pairs (:math:`\gamma` near :math:`10^6` instead of 10) and the merit weights, which took
+  tens of iterations to come back to scale. The cap now starts at ten times :math:`|\nabla f|` over
+  the median norm of the rows and is raised tenfold only while that reduces the linearised violation,
+  as in PolyQN. The predicted decrease of the merit also counts the violation the elastic step leaves.
+  On the L-bracket (8 uniform starts) the change is neutral at :math:`N=30` (median 136 factorisations
+  against 138) and dearer at :math:`N=40` (223 against 180); it removes one false convergence.
 * HomeoQN stops earlier than the others: median stationarity residual :math:`3\cdot10^{-4}` to
   :math:`4\cdot10^{-4}` on the ``sparse_qc`` problems. At a tolerance of :math:`10^{-8}` it reaches
   6 runs of E2 and 10 of E3, PolyQN 14 and 18.

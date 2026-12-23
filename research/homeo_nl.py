@@ -174,6 +174,7 @@ def homeo_nl(prob, cons, memory=10, max_eval=3000, ftol=1e-10, ctol=1e-7, eps_ac
         return f + rho @ viol_of(c)
 
     warm = {"delta": 0.1 * D}  # trust radius of the elastic QP (Fletcher's Sl1QP), flag of its use
+    warm["mu"] = warm["mu0"] = _initial_cap(g, J, c, is_eq)
     ref_hist = []  # last merit values, for the non-monotone (Grippo-Lampariello-Lucidi) test
     while nf[0] < max_eval:
         it += 1
@@ -183,20 +184,22 @@ def homeo_nl(prob, cons, memory=10, max_eval=3000, ftol=1e-10, ctol=1e-7, eps_ac
         near_nl = np.flatnonzero(is_eq | (c >= -eps_act * (1.0 + np.abs(c))))
         act_nl = np.union1d(np.flatnonzero(is_eq), np.intersect1d(act_nl, near_nl))
         all_nl = np.arange(mnl)  # the step may add any row whose linearisation it crosses
-        d, act, act_nl, z_lin, z_nl = _step(ql, g, cm.A if A is not None else None, act, s, eps_s, J, c, is_eq,
-                                            act_nl, all_nl, warm=warm)
+        d, act, act_nl, z_lin, z_nl = _steered_step(ql, g, cm.A if A is not None else None, act, s, eps_s, J, c, is_eq,
+                                            act_nl, all_nl, warm, ctol)
         # Powell's merit weights
         rho = np.maximum(2.0 * np.abs(z_nl), 0.5 * (rho + 2.0 * np.abs(z_nl)))
         v = viol_of(c)
         phi = f + rho @ v
-        dphi = g @ d - rho @ v
+        vlin = viol_of(c + J.mv(d)) if warm.get("fallback") else 0.0  # what the elastic step leaves
+        dphi = g @ d - rho @ (v - vlin)
         if dphi >= 0:
             ql = CompactLBFGS(n, memory=memory, gamma=ql.gamma)
-            d, act, act_nl, z_lin, z_nl = _step(ql, g, cm.A if A is not None else None, act, s, eps_s, J, c, is_eq,
-                                                act_nl, all_nl, warm=warm)
+            d, act, act_nl, z_lin, z_nl = _steered_step(ql, g, cm.A if A is not None else None, act, s, eps_s, J, c, is_eq,
+                                                act_nl, all_nl, warm, ctol)
             rho = np.maximum(2.0 * np.abs(z_nl), rho)
             phi = f + rho @ v
-            dphi = g @ d - rho @ v
+            vlin = viol_of(c + J.mv(d)) if warm.get("fallback") else 0.0
+            dphi = g @ d - rho @ (v - vlin)
         if np.abs(d).max() <= 1e-10 * (1.0 + np.abs(y).max()) and v.max(initial=0.0) <= ctol:
             msg = "small step"
             break
@@ -292,6 +295,44 @@ def homeo_nl(prob, cons, memory=10, max_eval=3000, ftol=1e-10, ctol=1e-7, eps_ac
                 viol_lin=prob.violation(x), time=time.time() - t0, msg=msg, hist=hist)
 
 
+def _initial_cap(g, J, c, is_eq, sample=10):
+    """First cap on the nonlinear multipliers (PolyQN's rule): 10 |g| over the median norm of the rows,
+    here of the ``sample`` rows nearest to activity or most violated (a matrix-free J gives rows one
+    by one)."""
+    if len(c) == 0:
+        return 1.0
+    idx = np.sort(np.argsort(np.where(is_eq, -np.abs(c), -c), kind="stable")[:sample])
+    nr = np.linalg.norm(np.asarray(J.rows(idx)), axis=1)
+    ref = np.median(nr[nr > 0]) if np.any(nr > 0) else 1.0
+    return max(1.0, 10.0 * float(np.linalg.norm(g)) / float(ref))
+
+
+def _steered_step(ql, g, A, act, s, eps_s, J, c, is_eq, act_nl, near_nl, warm, ctol):
+    """:func:`_step` with the cap on the nonlinear multipliers raised only when it pays (penalty
+    steering, as in PolyQN): a multiplier at its cap with its linearised row still violated raises the
+    cap tenfold, unless the larger cap no longer reduces the linearised violation (inconsistent
+    linearisations, or a step held by the trust box): then the previous cap and step are kept.
+
+    A cap that is large from the start (1e6 before) puts multipliers of that size in the secant pairs
+    and in the merit weights while the linearisations are inconsistent; both then take tens of
+    iterations to come back to scale."""
+    prev = None
+    while True:
+        out = _step(ql, g, A, act, s, eps_s, J, c, is_eq, act_nl, near_nl, zcap=warm["mu"], warm=warm)
+        if not warm["fallback"]:
+            return out
+        cl = c + J.mv(out[0])
+        vl = np.where(is_eq, np.abs(cl), np.maximum(cl, 0.0))
+        if prev is not None and vl.sum() > 0.9 * prev[1]:
+            warm["mu"] = prev[2]
+            return prev[0]
+        capped = np.any((np.abs(out[4]) >= warm["mu"] * (1.0 - 1e-6)) & (vl > 1e-3 * ctol))
+        if not capped or warm["mu"] >= 1e6 * warm["mu0"]:
+            return out
+        prev = (out, vl.sum(), warm["mu"])
+        warm["mu"] *= 10.0
+
+
 def _step(ql, g, A, act, s, eps_s, J, c, is_eq, act_nl, near_nl, rounds=12, zcap=1e6, warm=None):
     """Landing / linearised step with the active-set rule on both kinds of rows.
 
@@ -337,7 +378,7 @@ def _step(ql, g, A, act, s, eps_s, J, c, is_eq, act_nl, near_nl, rounds=12, zcap
         cross_nl = near_nl[(c[near_nl] + J.mv(d)[near_nl]) > 1e-12 * (1.0 + np.abs(c[near_nl]))] if near_nl.size else near_nl
         cross_nl = np.setdiff1d(cross_nl, act_nl)
         if keep_lin.all() and keep_nl.all() and cross.size == 0 and cross_nl.size == 0:
-            settled = True
+            settled = np.abs(z_n).max(initial=0.0) <= zcap  # beyond the cap: the elastic QP
             break
         act = np.union1d(act[keep_lin], cross)
         act_nl = np.union1d(act_nl[keep_nl], cross_nl)
