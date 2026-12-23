@@ -282,7 +282,7 @@ to :math:`|f|` (PENTAGON), start pulled in by :math:`10^{-9}` of the slack inste
 :math:`10^{-3}`, particular solution of the equalities next to :math:`x_0` (SPANHYD), a single
 feasible point returned at once (SOSQP1). The final version runs without error on 127 of the 128
 problems; NASH is reported infeasible, as it is (every solver ends with violation 1). On SPANHYD it
-reaches :math:`f=239.738`, the CUTEst optimum, where the other solvers stop at 1202.8 or above.
+reaches :math:`f=239.738` (feasible to :math:`2\cdot10^{-14}`), where the other solvers stop at 1202.8 or above.
 
 On the 104 problems solved by both HomeoQN and PolyQN at :math:`10^{-5}`, HomeoQN is cheaper
 (geometric-mean evaluation ratio 0.92): cheaper on 51, equal on 23, dearer on 30; 13 problems are
