@@ -4,7 +4,11 @@ Reads the problem definitions of gemseo-nlp (not modified) and writes records in
 benchmarks/nonlinear/results/E1.jsonl, so that ``summarize.py`` compares HomeoQN with the solvers run
 there. Every evaluation computes f, grad f, c and its Jacobian once: f = g = c = cj = evaluations.
 
-    GEMSEO_NLP=/path/to/gemseo-nlp python research/run_nl_e1.py results.jsonl
+    GEMSEO_NLP=/path/to/gemseo-nlp python research/run_nl_e1.py results.jsonl [--al]
+
+With ``--al`` the solver is the augmented Lagrangian HomeoQN-AL (algo "HomeoQN-AL"): f and c are
+evaluated once per distinct point (f = c), the gradient of the augmented Lagrangian costs one
+gradient of f and one vector-Jacobian product (g = cj).
 """
 
 import json
@@ -24,6 +28,7 @@ from nlpbench import experiments as E  # noqa: E402
 from nlpbench import harness as Hh  # noqa: E402
 from problems import Problem  # noqa: E402
 from homeo_nl import homeo_nl  # noqa: E402
+from homeo_al import NonlinearRows, homeo_al  # noqa: E402
 
 
 def build(spec, x0):
@@ -58,7 +63,8 @@ def build(spec, x0):
     return p, cons, log
 
 
-def main(out):
+def main(out, al=False):
+    algo = "HomeoQN-AL" if al else "HomeoQN"
     warnings.filterwarnings("ignore")
     done = set()
     if os.path.exists(out):
@@ -66,7 +72,7 @@ def main(out):
     with open(out, "a") as fh:
         for key in E.HS:
             for seed in range(10):
-                rid = f"E1|{key}|HomeoQN|{seed}"
+                rid = f"E1|{key}|{algo}|{seed}"
                 if rid in done:
                     continue
                 spec = Hh.make_spec(key)
@@ -75,14 +81,18 @@ def main(out):
                 t = time.time()
                 err = ""
                 try:
-                    r = homeo_nl(p, cons, max_eval=5000)
+                    if al:
+                        r = homeo_al(p, NonlinearRows.from_dense(cons, x0), max_eval=5000)
+                    else:
+                        r = homeo_nl(p, cons, max_eval=5000)
                     msg = r["msg"]
                 except Exception as exc:  # recorded, not fatal
                     err, msg = f"{type(exc).__name__}: {exc}"[:200], ""
                 feas = [f for f, v in log if v <= 1e-6]
                 k = len(log)
-                rec = dict(problem=key, algo="HomeoQN", seed=seed, budget=5000, exp="E1", id=rid, n=spec.n,
-                           error=err, message=msg, time=time.time() - t, f=k, g=k, c=k, cj=k,
+                kg = r["nvjp"] if (al and not err) else k
+                rec = dict(problem=key, algo=algo, seed=seed, budget=5000, exp="E1", id=rid, n=spec.n,
+                           error=err, message=msg, time=time.time() - t, f=k, g=kg, c=k, cj=kg,
                            f_best=min(feas) if feas else None, viol=log[-1][1] if log else None,
                            f_opt_known=spec.f_opt)
                 fh.write(json.dumps(rec) + "\n")
@@ -91,4 +101,4 @@ def main(out):
 
 
 if __name__ == "__main__":
-    main(sys.argv[1])
+    main(sys.argv[1], "--al" in sys.argv[2:])

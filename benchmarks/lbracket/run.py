@@ -122,6 +122,55 @@ def run_one(task):
     return rec
 
 
+def run_homeo(task):
+    """HomeoQN (research/homeo_nl.py): bounds in the weighted-centre map, local stress constraints in the
+    linearised step. Called directly (not through GEMSEO), same counters and best-design rule."""
+    import sys
+
+    here = os.path.dirname(os.path.abspath(__file__))
+    sys.path.insert(0, os.path.join(here, "..", "..", "research"))
+    sys.path.insert(0, os.path.join(here, ".."))
+    from homeo_nl import homeo_nl
+    from problems import Problem
+
+    pb = LBracket(N=task["N"], sigma_lim=task["sigma"])
+    xs = []
+
+    def fg(x):
+        xs.append(np.array(x, float))
+        return pb.volume(x), pb.volume_grad(x)
+
+    def cons(x):
+        return pb.constraints(x), pb.jacobian(x), np.zeros(pb.m, bool)
+
+    x0 = np.full(pb.n, float(task["x0"]))
+    prob = Problem("lbracket", pb.n, fg, x0, np.zeros(pb.n), np.ones(pb.n))
+    t0 = time.perf_counter()
+    rec = dict(task, n=pb.n, m=pb.m, error="")
+    try:
+        r = homeo_nl(prob, cons, max_eval=task["budget"])
+        rec["message"] = r["msg"]
+    except Exception as err:  # noqa: BLE001
+        rec["error"] = f"{type(err).__name__}: {str(err)[:200]}"
+    rec["time"] = time.perf_counter() - t0
+    rec["fe_solves"], rec["adjoints"] = pb.n_solve, pb.n_adjoint
+    best, hist = None, []
+    for k, x in enumerate(xs):
+        g = float(np.max(pb.constraints(x)))
+        v = pb.volume(x)
+        hist.append((k + 1, v, g))
+        if g <= task["ctol"] and (best is None or v < best[1]):
+            best = (x, v, g)
+    rec["history"], rec["n_designs"] = hist, len(xs)
+    if best is not None:
+        rec["volume"], rec["max_g"] = best[1], best[2]
+        os.makedirs("results/designs", exist_ok=True)
+        np.save(f"results/designs/HomeoQN_N{task['N']}.npy", pb.H @ best[0])
+    else:
+        rec["volume"], rec["max_g"] = None, min(h[2] for h in hist) if hist else None
+    return rec
+
+
 def run_corrected(task):
     """UAR with the adaptive correction of Le, Norato, Bruns, Ha and Tortorelli (2010), additive form.
 
@@ -207,7 +256,10 @@ def run_corrected(task):
 
 def _child(task, conn):
     try:
-        conn.send(run_corrected(task) if task.get("correct") else run_one(task))
+        if task["algo"] == "HomeoQN":
+            conn.send(run_homeo(task))
+        else:
+            conn.send(run_corrected(task) if task.get("correct") else run_one(task))
     except BaseException as err:  # noqa: BLE001
         conn.send(dict(task, error=f"crash: {err}"))
 

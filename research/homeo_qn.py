@@ -35,16 +35,26 @@ from polyqn import CompactLBFGS  # noqa: E402
 
 
 def homeo_qn(prob, keep_act=True, memory=10, max_eval=2000, gtol=1e-8, ftol=1e-9, eps_act=1e-2, pull=1e-9,
-             verbose=False, box_radius=10.0, max_box_radius=1e6):
+             verbose=False, box_radius=10.0, max_box_radius=1e6, ql0=None, cache=None, dtol=0.0):
     """HomeoQN. When the polytope is unbounded, an artificial box of radius box_radius (1 + |x0|_inf)
     is added; if it is active at the end, the run continues from there with a box 100 times wider
-    (up to max_box_radius). A tight box keeps the map well conditioned."""
+    (up to max_box_radius). A tight box keeps the map well conditioned.
+
+    For repeated calls on the same polytope (the inner solves of an augmented Lagrangian), ``ql0`` is a
+    quasi-Newton memory to start from (the one returned as ``r["ql"]``, warm start) and ``cache`` a dict
+    in which the reduced polytope and its analytic centre are kept between calls. With ``dtol > 0`` the
+    run also stops once the predicted decrease -g.d of the quasi-Newton step is below
+    ``dtol * max(1, |f|)`` (an inexact solve)."""
     nf_total, hist_all, t0 = 0, [], time.time()
     orig = prob
-    prob, c, S = _scaled(prob)
+    prob, c, S = _scaled(prob, None if cache is None else cache.get("S"))
+    if cache is not None:
+        cache["S"] = S  # the same variables in every call, so that ql0 stays meaningful
     q = prob
     while True:
-        r = _homeo_qn(q, keep_act, memory, max_eval - nf_total, gtol, ftol, eps_act, pull, verbose, box_radius)
+        r = _homeo_qn(q, keep_act, memory, max_eval - nf_total, gtol, ftol, eps_act, pull, verbose, box_radius,
+                      ql0, cache, dtol)
+        ql0 = r["ql"]
         nf_total += r["nfev"]
         hist_all += r["hist"]
         if not r["artificial_bound_active"] or box_radius * 100 > max_box_radius or nf_total >= max_eval:
@@ -57,13 +67,14 @@ def homeo_qn(prob, keep_act=True, memory=10, max_eval=2000, gtol=1e-8, ftol=1e-9
     return r
 
 
-def _scaled(prob):
+def _scaled(prob, S=None):
     """Diagonal change of variables x = S u: S_j = max(1, ub_j - lb_j) when both bounds are finite,
     max(1, 1 + |x0_j|) otherwise (large ranges brought to order one, small ones left alone)."""
     lb, ub = np.asarray(prob.lb, float), np.asarray(prob.ub, float)
     x0 = np.asarray(prob.x0, float)
     fin = np.isfinite(lb) & np.isfinite(ub)
-    S = np.maximum(1.0, np.where(fin, ub - lb, 1.0 + np.abs(x0)))  # only widen, never shrink
+    if S is None:
+        S = np.maximum(1.0, np.where(fin, ub - lb, 1.0 + np.abs(x0)))  # only widen, never shrink
     if np.allclose(S, 1.0):
         return prob, np.zeros(prob.n), np.ones(prob.n)
     c = np.zeros(prob.n)
@@ -85,14 +96,16 @@ def _scaled(prob):
     return q, c, S
 
 
-def _homeo_qn(prob, keep_act, memory, max_eval, gtol, ftol, eps_act, pull, verbose, box_radius):
+def _homeo_qn(prob, keep_act, memory, max_eval, gtol, ftol, eps_act, pull, verbose, box_radius, ql0=None,
+              cache=None, dtol=0.0):
     # The map needs a bounded polytope: variables without a finite bound get an artificial one at
     # box_radius * (1 + |x0|_inf) from x0 (reported in the result when it is active at the end).
     import copy
 
     lb0, ub0 = np.asarray(prob.lb, float), np.asarray(prob.ub, float)
     if (prob.A_ub is None or prob.A_ub.shape[0] == 0) and not (np.isfinite(lb0).any() or np.isfinite(ub0).any()):
-        return _free_qn(prob, memory=memory, max_eval=max_eval, ftol=1e-12)
+        return _free_qn(prob, memory=memory, max_eval=max_eval, ftol=min(ftol, 1e-12) if ql0 is None else ftol,
+                        ql0=ql0, dtol=dtol)
     R = box_radius * (1.0 + np.abs(prob.x0).max())
     art_lb, art_ub = ~np.isfinite(lb0), ~np.isfinite(ub0)
     if art_lb.any() or art_ub.any():
@@ -100,13 +113,19 @@ def _homeo_qn(prob, keep_act, memory, max_eval, gtol, ftol, eps_act, pull, verbo
         prob = copy.copy(prob)
         prob.lb = np.where(art_lb, orig.x0 - R, lb0)
         prob.ub = np.where(art_ub, orig.x0 + R, ub0)
-    A, b, xp, Z = reduce_polytope(prob)
+    reuse = cache is not None and not (art_lb.any() or art_ub.any())  # an artificial box moves with x0
+    if reuse and "poly" in cache:
+        A, b, xp, Z = cache["poly"]
+    else:
+        A, b, xp, Z = reduce_polytope(prob)
+        if reuse:
+            cache["poly"] = (A, b, xp, Z)
     if Z is not None and Z.shape[1] == 0:
         # the linear constraints leave a single point
         t0 = time.time()
         f, _ = prob.fg(xp)
         return dict(x=xp, f=f, nfev=1, nit=0, viol=prob.violation(xp), time=time.time() - t0,
-                    msg="single feasible point", hist=[f], newton=0, artificial_bound_active=False)
+                    msg="single feasible point", hist=[f], newton=0, artificial_bound_active=False, ql=ql0)
     lift = (lambda y: xp + Z @ y) if Z is not None else (lambda y: y)
     y0 = np.linalg.lstsq(Z, prob.x0 - xp, rcond=None)[0] if Z is not None else prob.x0.astype(float).copy()
     cm = WACMap(A, b)
@@ -121,7 +140,12 @@ def _homeo_qn(prob, keep_act, memory, max_eval, gtol, ftol, eps_act, pull, verbo
     sy = cm.b - cm.A @ ys
     D = 2.0 * float(np.max(sy)) + 1e-12  # a length scale of P
     # one positive lambda with A^T lambda = 0: the multipliers of the analytic centre (uniform weights)
-    xa, lam_c = cm.analytic_centre(ys.copy())
+    if reuse and "centre" in cache:
+        xa, lam_c = cache["centre"]
+    else:
+        xa, lam_c = cm.analytic_centre(ys.copy())
+        if reuse:
+            cache["centre"] = (xa.copy(), lam_c.copy())
     cm.x, cm.lam = xa, lam_c
     cm._good = (xa.copy(), lam_c.copy(), np.full(cm.m, 1.0 / cm.m))
     # then x(w0) = x0 exactly for w0 = lam_c o s(x0)
@@ -144,7 +168,10 @@ def _homeo_qn(prob, keep_act, memory, max_eval, gtol, ftol, eps_act, pull, verbo
     y, lam, s, f, g = evaluate(w)
     f_first = f
     n = len(y)
-    ql = CompactLBFGS(n, memory=memory, gamma=np.linalg.norm(g) / (0.1 * D) + 1e-300)
+    if ql0 is not None and ql0.n == n:
+        ql = ql0
+    else:
+        ql = CompactLBFGS(n, memory=memory, gamma=np.linalg.norm(g) / (0.1 * D) + 1e-300)
     Aa_all = cm.A
     last_step = 0.1 * D
     it = 0
@@ -164,6 +191,12 @@ def _homeo_qn(prob, keep_act, memory, max_eval, gtol, ftol, eps_act, pull, verbo
         if np.all(np.abs(d) <= gtol * (1.0 + np.abs(y))):
             msg = "small step"
             break
+        if dtol > 0 and -(g @ d) <= dtol * max(1.0, abs(f)):
+            # confirm with a metric-free measure: the projected-gradient step (identity metric)
+            dpg, _ = _active_step(CompactLBFGS(n, memory=1, gamma=1.0), g, Aa_all, act.copy(), s, eps_s)
+            if np.abs(dpg).max() <= dtol * max(1.0, abs(f)):
+                msg = "predicted decrease below dtol"
+                break
         dw = lam * (-(cm.A @ d))
         alpha = 1.0
         accepted = False
@@ -198,7 +231,7 @@ def _homeo_qn(prob, keep_act, memory, max_eval, gtol, ftol, eps_act, pull, verbo
     x = lift(y)
     art = bool(np.any(art_lb & (x <= prob.lb + 1e-6 * R)) or np.any(art_ub & (x >= prob.ub - 1e-6 * R)))
     return dict(x=x, f=f, nfev=nf[0], nit=it, viol=prob.violation(x), time=time.time() - t0, msg=msg,
-                hist=hist, newton=cm.newton_total, artificial_bound_active=art)
+                hist=hist, newton=cm.newton_total, artificial_bound_active=art, ql=ql)
 
 
 def _active_step(ql, g, A, act, s, eps_s=None, rounds=12):
@@ -258,7 +291,7 @@ def _tangent_step(ql, g, Aa, sa=None, return_z=False):
     return (d, z) if return_z else d
 
 
-def _free_qn(prob, memory=10, max_eval=2000, ftol=1e-9):
+def _free_qn(prob, memory=10, max_eval=2000, ftol=1e-9, ql0=None, dtol=0.0):
     """Equalities only: L-BFGS with an Armijo search in y, x = x_p + Z y."""
     from center_map import _eq_only
 
@@ -274,11 +307,14 @@ def _free_qn(prob, memory=10, max_eval=2000, ftol=1e-9):
         return f, (Z.T @ g if Z is not None else g)
 
     f, g = fg(y)
-    ql = CompactLBFGS(len(y), memory=memory, gamma=max(np.linalg.norm(g), 1e-12))
+    if ql0 is not None and ql0.n == len(y):
+        ql = ql0
+    else:
+        ql = CompactLBFGS(len(y), memory=memory, gamma=max(np.linalg.norm(g), 1e-12))
     msg = "max evaluations"
     while nf[0] < max_eval:
         d = -ql.H_mul(g)
-        if -(g @ d) <= 1e-14 * (1.0 + abs(f)):
+        if -(g @ d) <= max(1e-14 * (1.0 + abs(f)), dtol * max(1.0, abs(f))):
             msg = "small decrement"
             break
         a = 1.0
@@ -299,7 +335,7 @@ def _free_qn(prob, memory=10, max_eval=2000, ftol=1e-9):
             break
     x = lift(y)
     return dict(x=x, f=f, nfev=nf[0], nit=nf[0], viol=prob.violation(x), time=time.time() - t0, msg=msg,
-                hist=hist, newton=0, artificial_bound_active=False)
+                hist=hist, newton=0, artificial_bound_active=False, ql=ql)
 
 
 def reduce_polytope(prob, tol=1e-9):

@@ -125,6 +125,7 @@ def homeo_nl(prob, cons, memory=10, max_eval=3000, ftol=1e-10, ctol=1e-7, eps_ac
     def merit(f, c):
         return f + rho @ viol_of(c)
 
+    warm = {}  # multipliers of the last full QP
     ref_hist = []  # last merit values, for the non-monotone (Grippo-Lampariello-Lucidi) test
     while nf[0] < max_eval:
         it += 1
@@ -135,7 +136,7 @@ def homeo_nl(prob, cons, memory=10, max_eval=3000, ftol=1e-10, ctol=1e-7, eps_ac
         act_nl = np.union1d(np.flatnonzero(is_eq), np.intersect1d(act_nl, near_nl))
         all_nl = np.arange(mnl)  # the step may add any row whose linearisation it crosses
         d, act, act_nl, z_lin, z_nl = _step(ql, g, cm.A if A is not None else None, act, s, eps_s, J, c, is_eq,
-                                            act_nl, all_nl)
+                                            act_nl, all_nl, warm=warm)
         # Powell's merit weights
         rho = np.maximum(2.0 * np.abs(z_nl), 0.5 * (rho + 2.0 * np.abs(z_nl)))
         v = viol_of(c)
@@ -144,7 +145,7 @@ def homeo_nl(prob, cons, memory=10, max_eval=3000, ftol=1e-10, ctol=1e-7, eps_ac
         if dphi >= 0:
             ql = CompactLBFGS(n, memory=memory, gamma=ql.gamma)
             d, act, act_nl, z_lin, z_nl = _step(ql, g, cm.A if A is not None else None, act, s, eps_s, J, c, is_eq,
-                                                act_nl, all_nl)
+                                                act_nl, all_nl, warm=warm)
             rho = np.maximum(2.0 * np.abs(z_nl), rho)
             phi = f + rho @ v
             dphi = g @ d - rho @ v
@@ -157,7 +158,7 @@ def homeo_nl(prob, cons, memory=10, max_eval=3000, ftol=1e-10, ctol=1e-7, eps_ac
         dw = lam * (-(cm.A @ d)) if A is not None else None
         alpha, accepted, soc_done = 1.0, False, False
         dcur, dwcur = d, dw
-        for ls_it in range(30):
+        for ls_it in range(10 if ql.n_pairs > 0 else 30):
             if A is not None:
                 w_try = np.maximum(w + alpha * dwcur, 0.0)
                 trial = evaluate(w_try)
@@ -199,6 +200,10 @@ def homeo_nl(prob, cons, memory=10, max_eval=3000, ftol=1e-10, ctol=1e-7, eps_ac
             q = -min(dphi, 0.0) * alpha / den if den > 0 else 0.5
             alpha *= max(0.1, min(0.5, q))
         if not accepted:
+            if ql.n_pairs > 0 and nf[0] < max_eval:
+                # the quasi-Newton step was poor: restart the memory (scaled gradient metric) and retry
+                ql = CompactLBFGS(n, memory=memory, gamma=ql.gamma)
+                continue
             msg = "converged (no further decrease, feasible)" if v.max(initial=0.0) <= 1e-6 else "line search failed"
             break
         # Lagrangian-gradient difference (the linear constraints cancel)
@@ -222,9 +227,19 @@ def homeo_nl(prob, cons, memory=10, max_eval=3000, ftol=1e-10, ctol=1e-7, eps_ac
                 viol_lin=prob.violation(x), time=time.time() - t0, msg=msg, hist=hist)
 
 
-def _step(ql, g, A, act, s, eps_s, J, c, is_eq, act_nl, near_nl, rounds=12):
-    """Landing / linearised step with the active-set rule on both kinds of rows."""
-    near = np.flatnonzero(s <= eps_s) if A is not None else np.array([], int)
+def _step(ql, g, A, act, s, eps_s, J, c, is_eq, act_nl, near_nl, rounds=12, zcap=1e6, warm=None):
+    """Landing / linearised step with the active-set rule on both kinds of rows.
+
+    Any linear face or nonlinear row whose linearisation the step would cross is added; rows with a
+    negative multiplier are released. If this does not settle in ``rounds``, the QP
+
+        min g.d + 1/2 d.B d  s.t.  a_i.d <= s_i (all faces),  c_j + J_j d <= 0 (= 0 for equalities)
+
+    is solved by PolyQN's dual solver, with the nonlinear multipliers in [-zcap, zcap] (an elastic l1
+    QP, always solvable).
+    """
+    near = np.arange(A.shape[0]) if A is not None else np.array([], int)
+    settled = False
     for _ in range(rounds):
         rows, rhs = [], []
         if A is not None and act.size:
@@ -249,30 +264,107 @@ def _step(ql, g, A, act, s, eps_s, J, c, is_eq, act_nl, near_nl, rounds=12):
         cross_nl = near_nl[(c[near_nl] + J[near_nl] @ d) > 1e-12 * (1.0 + np.abs(c[near_nl]))] if near_nl.size else near_nl
         cross_nl = np.setdiff1d(cross_nl, act_nl)
         if keep_lin.all() and keep_nl.all() and cross.size == 0 and cross_nl.size == 0:
+            settled = True
             break
         act = np.union1d(act[keep_lin], cross)
         act_nl = np.union1d(act_nl[keep_nl], cross_nl)
+    if not settled:
+        return _qp_step(ql, g, A, s, J, c, is_eq, zcap, warm)
     zfull = np.zeros(len(c))
-    zfull[act_nl] = z_n if act_nl.size == z_n.size else 0.0
+    zfull[act_nl] = z_n
     return d, act, act_nl, z_lin, zfull
 
 
-def _solve(ql, g, M, r):
-    """argmin g.d + 1/2 d.B d s.t. M d = r (least squares if inconsistent): CG on M H M^T + tau I."""
+def _qp_step(ql, g, A, s, J, c, is_eq, zcap, warm=None):
+    """The step's QP on all rows, by PolyQN's primal-dual interior point (``solve_separable_qp``) with
+    the compact L-BFGS metric: faces on a single variable become bounds of ``d``, the other faces
+    inequality rows, the nonlinear rows elastic (multipliers in [0, zcap], or [-zcap, zcap] for
+    equalities: an l1 QP, always solvable)."""
+    from polyqn._dual import solve_separable_qp
+
+    n = len(g)
+    ml = A.shape[0] if A is not None else 0
+    lo_d, hi_d = np.full(n, -np.inf), np.full(n, np.inf)
+    gen = np.arange(0)
+    single = np.zeros(ml, bool)
+    if ml:
+        Ac = sp.csr_matrix(A)
+        nnz = np.diff(Ac.indptr)
+        single = nnz == 1
+        idx1 = np.flatnonzero(single)
+        col = Ac.indices[Ac.indptr[idx1]]
+        coef = Ac.data[Ac.indptr[idx1]]
+        bnd = s[idx1] / np.abs(coef)  # coef * d_col <= s
+        up = coef > 0
+        np.minimum.at(hi_d, col[up], bnd[up])
+        np.maximum.at(lo_d, col[~up], -bnd[~up])
+        gen = np.flatnonzero(~single)
+    blocks, rhs, lo, hi = [], [], [], []
+    if gen.size:
+        blocks.append(Ac[gen])
+        rhs.append(s[gen])
+        lo.append(np.zeros(gen.size))
+        hi.append(np.full(gen.size, np.inf))
+    blocks.append(sp.csr_matrix(J))
+    rhs.append(-c)
+    lo.append(np.where(is_eq, -zcap, 0.0))
+    hi.append(np.full(len(c), zcap))
+    R = sp.vstack(blocks).tocsr()
+    W, Minv = ql._factors()[:2]
+    W, Mi = (W, Minv) if W.shape[1] else (None, None)
+    d, z, zeta, _, ok = solve_separable_qp(g, np.full(n, ql.gamma), lo_d, hi_d, R, np.concatenate(rhs),
+                                           np.concatenate(lo), np.concatenate(hi), tol=1e-12, W=W, Mi=Mi)
+    zf = np.zeros(ml)
+    if ml:
+        zf[gen] = z[:gen.size]
+        zcol = zeta[col]
+        zf[idx1] = np.where(up, np.maximum(zcol, 0.0), np.maximum(-zcol, 0.0)) / np.abs(coef)
+        # a face is credited only when its bound is the binding one for that variable
+        zf[idx1] *= np.isclose(np.where(up, hi_d[col], -lo_d[col]) * np.abs(coef), s[idx1], rtol=1e-12, atol=0)
+    z_nl = z[gen.size:]
+    tol = 1e-12 * (1.0 + (np.abs(z).max() if z.size else 0.0))
+    act = np.flatnonzero(zf > tol)
+    act_nl = np.union1d(np.flatnonzero(is_eq), np.flatnonzero(z_nl > tol))
+    return d, act, act_nl, zf[act], z_nl
+
+
+def _solve(ql, g, M, r, dense_max=4000):
+    """argmin g.d + 1/2 d.B d s.t. M d = r (least squares if inconsistent), through the k x k system
+    (M H M^T + tau I) z = -M H g - r. With H = h0 I + U K U^T the matrix is formed explicitly and
+    factorised when k <= dense_max (exact and fast); otherwise conjugate gradients."""
+    import scipy.linalg as sla
+
     Hg = ql.H_mul(g)
-    k = M.shape[0]
+    k, n = M.shape
+    MT = M.T.tocsr()
     rn = float(abs(M).power(2).sum(axis=1).max())
-    tau = 1e-10 * ql.H_mul(np.ones(M.shape[1]) / np.sqrt(M.shape[1])).__abs__().max() * rn
-    op = spla.LinearOperator((k, k), matvec=lambda z: M @ ql.H_mul(M.T @ z) + tau * z, dtype=float)
-    z, _ = spla.cg(op, -(M @ Hg) - r, rtol=1e-12, maxiter=20 * k + 100)
-    d = -(Hg + ql.H_mul(M.T @ z))
+    h0, U, K = ql.inverse_factors()
+    tau = 1e-10 * max(h0, 1e-300) * rn
+    if k <= dense_max:
+        Md = M.toarray()
+        MU = Md @ U if U.shape[1] else None
+        S = h0 * (Md @ Md.T)
+        if MU is not None:
+            S += MU @ K @ MU.T
+        S[np.diag_indices(k)] += tau
+        try:
+            cf = sla.cho_factor(S, check_finite=False)
+            sol = lambda b: sla.cho_solve(cf, b, check_finite=False)  # noqa: E731
+        except np.linalg.LinAlgError:
+            lu = sla.lu_factor(S, check_finite=False)
+            sol = lambda b: sla.lu_solve(lu, b, check_finite=False)  # noqa: E731
+    else:
+        op = spla.LinearOperator((k, k), matvec=lambda z: M @ ql.H_mul(MT @ z) + tau * z, dtype=float)
+        sol = lambda b: spla.cg(op, b, rtol=1e-12, maxiter=20 * k + 100)[0]  # noqa: E731
+    z = sol(-(M @ Hg) - r)
+    d = -(Hg + ql.H_mul(MT @ z))
     # iterative refinement: the constraints M d = r must hold to round-off (the map bends any
     # residual against the faces, which spoils the linearisation of the nonlinear rows)
     for _ in range(3):
         res = r - M @ d
         if np.abs(res).max() <= 1e-14 * (1.0 + np.abs(r).max()):
             break
-        dz, _ = spla.cg(op, -res, rtol=1e-14, maxiter=20 * k + 100)
+        dz = sol(-res)
         z = z + dz
-        d = d - ql.H_mul(M.T @ dz)
+        d = d - ql.H_mul(MT @ dz)
     return d, z
