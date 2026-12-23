@@ -229,6 +229,8 @@ def homeo_nl(prob, cons, memory=10, max_eval=3000, ftol=1e-10, ctol=1e-7, eps_ac
                 break
             if nf[0] >= max_eval:
                 break
+            if ls_it == 0:
+                m1_plain = m1
             if ls_it == 0 and not soc_done and act_nl.size:
                 # second-order correction (Maratos effect): restore the active nonlinear rows at the
                 # trial point with a minimum-norm step that keeps the active linear rows fixed
@@ -245,6 +247,11 @@ def homeo_nl(prob, cons, memory=10, max_eval=3000, ftol=1e-10, ctol=1e-7, eps_ac
                     dcur = d + d2
                     dwcur = lam * (-(cm.A @ dcur)) if A is not None else None
                     continue
+            if dcur is not d:
+                # the corrected full step failed too: backtrack along the step itself (d + d2 is a
+                # correction of the full step, not a descent direction of the merit)
+                dcur, dwcur = d, dw
+                m1 = m1_plain  # the merit of the uncorrected full step, evaluated first
             # quadratic interpolation of the merit along the step, safeguarded in [0.1, 0.5]
             den = 2.0 * (m1 - phi - min(dphi, 0.0) * alpha)
             q = -min(dphi, 0.0) * alpha / den if den > 0 else 0.5
@@ -305,6 +312,8 @@ def _step(ql, g, A, act, s, eps_s, J, c, is_eq, act_nl, near_nl, rounds=12, zcap
     if warm is not None:
         warm["fallback"] = False
     for _ in range(rounds):
+        if act.size + act_nl.size > len(g):
+            break  # more active rows than variables (opposite faces collected over rounds): the QP decides
         rows, rhs = [], []
         if A is not None and act.size:
             rows.append(A[act])
@@ -500,7 +509,7 @@ def _solve_rows(fac, Bmul, g, M, r, dense_max=4000):
             sol = lambda b: sla.lu_solve(lu, b, check_finite=False)  # noqa: E731
     else:
         op = spla.LinearOperator((k, k), matvec=lambda z: M @ H_mul(MT @ z) + tau * z, dtype=float)
-        sol = lambda b: spla.cg(op, b, rtol=1e-12, maxiter=20 * k + 100)[0]  # noqa: E731
+        sol = lambda b: spla.cg(op, b, rtol=1e-10, maxiter=min(20 * k + 100, 2000))[0]  # noqa: E731
     z = sol(-(M @ Hg) - r)
     d = -(Hg + H_mul(MT @ z))
     # iterative refinement: the constraints M d = r must hold to round-off (the map bends any

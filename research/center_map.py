@@ -59,6 +59,11 @@ class CenterMap:
         # of a short damped Newton on the plain barrier, from x_ref pulled inside.
         from scipy.optimize import linprog
 
+        box = _box_of(self.A, self.b)
+        if box is not None:  # a box (every row on one variable): its centre, no linear programme
+            lo, hi = box
+            if np.all(hi > lo):
+                return 0.5 * (lo + hi), np.ones(self.m) * 1e-2
         res = linprog(np.r_[np.zeros(self.n), -1.0], A_ub=sp.hstack([self.A, np.ones((self.m, 1))]).tocsr(),
                       b_ub=self.b, bounds=[(None, None)] * self.n + [(None, 1.0)], method="highs")
         if res.status != 0 or res.x[-1] <= 0:
@@ -396,3 +401,21 @@ def solve_wac(prob, maxiter=3000, maxcor=10, pull=1e-3, eps=1e-13):
     x = lift(cm(res.x))
     return dict(x=x, f=prob.fg(x)[0], nfev=nf[0], viol=prob.violation(x), time=time.time() - t,
                 newton=cm.newton_total, msg=res.message, hist=hist, w=res.x)
+
+
+def _box_of(A, b):
+    """(lo, hi) when every row of A is on a single variable and every variable has both bounds."""
+    A = sp.csr_matrix(A)
+    nnz = np.diff(A.indptr)
+    if A.shape[0] == 0 or np.any(nnz != 1):
+        return None
+    col = A.indices[A.indptr[:-1]]
+    coef = A.data[A.indptr[:-1]]
+    n = A.shape[1]
+    lo, hi = np.full(n, -np.inf), np.full(n, np.inf)
+    up = coef > 0
+    np.minimum.at(hi, col[up], b[up] / coef[up])
+    np.maximum.at(lo, col[~up], b[~up] / coef[~up])
+    if not (np.all(np.isfinite(lo)) and np.all(np.isfinite(hi))):
+        return None
+    return lo, hi

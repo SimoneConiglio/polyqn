@@ -384,8 +384,12 @@ def reduce_polytope(prob, tol=1e-9):
     bx = np.concatenate(rhs)
     Ae = np.zeros((0, n)) if prob.A_eq is None else np.asarray(sp.csr_matrix(prob.A_eq).toarray())
     be = np.zeros(0) if prob.A_eq is None else np.asarray(prob.b_eq, float)
-    # a strictly interior start proves full dimension: no linear programme then
-    if np.all(Ax @ prob.x0 < bx) and (Ae.shape[0] == 0 or np.abs(Ae @ prob.x0 - be).max() <= 1e-10 * (1 + np.abs(be).max())):
+    # a strictly interior start proves full dimension: no linear programme then; so does a box with
+    # lb < ub and no other row
+    pure_box = (prob.A_ub is None or prob.A_ub.shape[0] == 0) and Ae.shape[0] == 0
+    if pure_box and np.all(np.asarray(prob.lb, float) < np.asarray(prob.ub, float)):
+        tight_lp = False
+    elif np.all(Ax @ prob.x0 < bx) and (Ae.shape[0] == 0 or np.abs(Ae @ prob.x0 - be).max() <= 1e-10 * (1 + np.abs(be).max())):
         tight_lp = False
     else:
         tight_lp = True
