@@ -245,14 +245,41 @@ SLSQP      150                         19
 IPOPT_LM   150                         24
 =========  ==========================  ======================
 
-Head to head with PolyQN, HomeoQN is cheaper on 79 runs, equal on 31 and dearer on 40; the
-geometric-mean cost ratio is 0.99. Three ingredients were needed near the solution: merit weights
-:math:`\rho_j = 2|z_j|` (with :math:`\rho_j=|z_j|` the predicted decrease vanishes), a second-order
-correction and a non-monotone acceptance of a full step that halves the violation (Maratos effect),
-and an iterative refinement of the step so that the landing rows hold to round-off (otherwise the
-map bends the residual against the faces and the linearisation of the nonlinear rows is lost).
-Power2 remains the weak case (median 33 against 12): a constraint with a vanishing gradient at one
-iterate yields a huge multiplier and penalty weight.
+Head to head with PolyQN, HomeoQN is cheaper on 93 runs, equal on 32 and dearer on 25 (geometric
+mean of PolyQN's cost over HomeoQN's: 1.11). Median cost per problem:
+
+=========  =======  ======  =====  ========
+problem    HomeoQN  PolyQN  SLSQP  IPOPT_LM
+=========  =======  ======  =====  ========
+HS006      28       24      23     24
+HS007      16       20      20     20
+HS010      22       24      27     28
+HS011      14       15      20     18
+HS014      10       16      15     16
+HS021      16       17      11     38
+HS028      18       20      16     14
+HS035      17       16      16     26
+HS040      16       18      19     19
+HS043      20       18      27     28
+HS048      16       20      20     20
+HS065      17       19      28     36
+HS071      14       16      20     27
+HS076      13       18      16     22
+Power2     10       12      13     26
+=========  =======  ======  =====  ========
+
+What was needed near the solution:
+
+* the step's active set considers *every* nonlinear row whose linearisation the step would cross,
+  not only the rows already near activity. Without it a quasi-Newton step could jump over a slightly
+  inactive constraint (Power2: :math:`0.5-x_1^3\le 0` at :math:`-0.02`), land where its gradient
+  vanishes and blow up the multiplier and the penalty weight (Power2 went from 33 to 10, HS071 from
+  24 to 14);
+* merit weights :math:`\rho_j = 2|z_j|` (with :math:`\rho_j=|z_j|` the predicted decrease vanishes);
+* a second-order correction and a non-monotone acceptance of a full step that halves the
+  violation (Maratos effect);
+* an iterative refinement of the step so that the landing rows hold to round-off (otherwise the map
+  bends the residual against the faces and the linearisation of the nonlinear rows is lost).
 
 CUTEst (linearly constrained set)
 ---------------------------------

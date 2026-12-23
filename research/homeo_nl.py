@@ -131,8 +131,9 @@ def homeo_nl(prob, cons, memory=10, max_eval=3000, ftol=1e-10, ctol=1e-7, eps_ac
             act = act[s[act] <= eps_s]
         near_nl = np.flatnonzero(is_eq | (c >= -eps_act * (1.0 + np.abs(c))))
         act_nl = np.union1d(np.flatnonzero(is_eq), np.intersect1d(act_nl, near_nl))
+        all_nl = np.arange(mnl)  # the step may add any row whose linearisation it crosses
         d, act, act_nl, z_lin, z_nl = _step(ql, g, cm.A if A is not None else None, act, s, eps_s, J, c, is_eq,
-                                            act_nl, near_nl)
+                                            act_nl, all_nl)
         # Powell's merit weights
         rho = np.maximum(2.0 * np.abs(z_nl), 0.5 * (rho + 2.0 * np.abs(z_nl)))
         v = viol_of(c)
@@ -141,7 +142,7 @@ def homeo_nl(prob, cons, memory=10, max_eval=3000, ftol=1e-10, ctol=1e-7, eps_ac
         if dphi >= 0:
             ql = CompactLBFGS(n, memory=memory, gamma=ql.gamma)
             d, act, act_nl, z_lin, z_nl = _step(ql, g, cm.A if A is not None else None, act, s, eps_s, J, c, is_eq,
-                                                act_nl, near_nl)
+                                                act_nl, all_nl)
             rho = np.maximum(2.0 * np.abs(z_nl), rho)
             phi = f + rho @ v
             dphi = g @ d - rho @ v
