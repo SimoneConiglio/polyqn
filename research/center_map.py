@@ -85,20 +85,29 @@ class CenterMap:
         lam = np.maximum(lam, 1e-300)
         scale = 1.0 + np.abs(wt).max()
         err = np.inf
+        polished, last = 0, None
         for it in range(self.max_newton):
             r1 = self.delta * (x - self.xr) + self.AT @ lam
             ls = lam * s
             err = max(np.abs(r1).max() / (1.0 + self.delta * np.abs(x).max()) / (1.0 + np.abs(lam).max()),
                       np.abs(ls - wt).max() / scale)
             if err < self.tol:
-                return True, x, lam, s, err
+                # lam s is accurate to tol in absolute value, hence the slack to tol / lam only: go on
+                # (quadratic convergence) while the relative error of a weight is still large
+                rel = float(np.max(np.abs(ls - wt) / np.maximum(wt, 1e-300)))
+                if rel <= 1e-9 or polished >= 3:
+                    return True, x, lam, s, err
+                polished += 1
+                last = (True, x, lam, s, err)
+            elif polished:
+                return last  # rounding: the converged iterate was better
             # each complementarity product moves at most tenfold towards its target per step
             r2 = ls - np.maximum(wt, 0.1 * ls)
             d = lam / s
             K = (self.delta * sp.eye(self.n) + self.AT @ sp.diags(d) @ self.A).tocsc()
             dx = spla.spsolve(K, -r1 + self.AT @ (r2 / s))
             if not np.all(np.isfinite(dx)):
-                return False, x, lam, s, err
+                return last or (False, x, lam, s, err)
             ds = -(self.A @ dx)
             dlam = (-r2 - lam * ds) / s
             ap, ad = 1.0, 1.0
@@ -350,6 +359,11 @@ class WACMap(CenterMap):
         w = np.asarray(w, float)
         self.sw = w.sum()
         return super().__call__(w / self.sw)
+
+    def at(self, wt):
+        """x with A^T lambda = 0 and lambda o s = wt, the floor eps being already in ``wt`` (sum 1)."""
+        self.sw = 1.0
+        return CenterMap.__call__(self, np.asarray(wt, float) - self.eps)
 
     def pullback(self, gx):
         d = self.lam / self.s

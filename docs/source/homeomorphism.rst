@@ -245,33 +245,33 @@ SLSQP      150                         19
 IPOPT_LM   150                         24
 =========  ==========================  ======================
 
-Head to head with PolyQN, HomeoQN is cheaper on 69 runs, equal on 59 and dearer on 22 (geometric
-mean of PolyQN's cost over HomeoQN's: 1.10); its median cost is lower or equal on every problem but
-HS043:
+Head to head with PolyQN, HomeoQN is cheaper on 68 runs, equal on 41 and dearer on 41 (geometric
+mean of PolyQN's cost over HomeoQN's: 1.10); its median cost is higher on HS006, HS043 and HS065 only:
 
 =========  =======  ======  =====  ========
 problem    HomeoQN  PolyQN  SLSQP  IPOPT_LM
 =========  =======  ======  =====  ========
-HS006      24       24      23     24
+HS006      28       24      23     24
 HS007      19       20      20     20
 HS010      24       24      27     28
 HS011      14       15      20     18
 HS014      16       16      15     16
 HS021      11       17      11     38
-HS028      14       20      16     14
-HS035      14       16      16     26
-HS040      17       18      19     19
-HS043      20       18      27     28
+HS028      12       20      16     14
+HS035      13       16      16     26
+HS040      18       18      19     19
+HS043      22       18      27     28
 HS048      16       20      20     20
-HS065      18       19      28     36
+HS065      22       19      28     36
 HS071      16       16      20     27
-HS076      16       18      16     22
+HS076      14       18      16     22
 Power2     10       12      13     26
 =========  =======  ======  =====  ========
 
 HS006 and HS043 have neither bounds nor linear constraints: the map is the identity there and the
-two methods differ only in their SQP layer. HomeoQN was dearer on them (28 and 20) because of two
-details: the initial metric and the backtracking. The first step now has length
+two methods differ only in their SQP layer. Two details of that layer matter: the initial metric and
+the backtracking. (With them HS006 took 24 and HS043 20; the later changes for the L-bracket and CUTEst,
+`Scale of the metric`_, cost them 4 and 2.) The first step now has length
 :math:`\max(1, D/10)` (:math:`B_0 = |g|/\max(1,D/10)\,I`): unit length as in PolyQN on small or
 unbounded domains, where :math:`D/10` made it four times too short, and longer on large polytopes
 (HS065, where a unit step cost one more evaluation per run). The backtracking interpolates the merit
@@ -332,7 +332,8 @@ Stopping test
 
 HomeoQN stops when the predicted decrease of the merit is below :math:`10^{-9}(1+|\phi|)` with a
 nonlinear violation below :math:`10^{-8}` (before: :math:`10^{-7}` and :math:`10^{-6}`). The median
-number of evaluations goes from 8 to 8 on E1, 13 to 14.5 on E2 and 14.5 to 18.5 on E3. Two corrections
+number of evaluations goes from 8 to 8 on E1, 13 to 14.5 on E2 and 14.5 to 18.5 on E3 (19 with the final
+code). Two corrections
 were needed.
 
 * *Reachable faces.* The map keeps every slack above :math:`\varepsilon/\lambda_i` (about
@@ -351,7 +352,80 @@ final volume. The option ``stall`` stops when the volume varies by less than 0.2
 a violation below :math:`10^{-3}`, and does so again after a restart from the initial metric. On 13
 runs (:math:`N=30, 40, 50`, starts 0.65 to 1) eleven end within 1.5 % of the best volume the strict test
 gave from the same start, for about two thirds of its factorisations. Two starts at :math:`N=50` (0.8
-and 0.95) stop on a plateau near 0.56 and 0.59: this is not solved.
+and 0.95) stopped on a plateau near 0.56 and 0.59, and :math:`N=80` at 0.550: the metric was at fault,
+see `Scale of the metric`_.
+
+Scale of the metric
+-------------------
+
+On the L-bracket the scaling :math:`\gamma` of :math:`B_0` rose to :math:`10^{12}`; the steps became tiny
+and the volume looked steady. Two changes removed this.
+
+* *Multipliers of the secant pairs.* Those of the step contain a part that repairs the violation,
+  proportional to :math:`B`; in :math:`y` it makes the next :math:`B` larger, and so on. When they exceed
+  ten times those of the same active rows with a zero right-hand side, the latter are used.
+* :math:`\gamma=s^\top y/s^\top s`, the curvature along the step, instead of
+  :math:`y^\top y/s^\top y`, that of the stiffest direction; at least :math:`0.1\,|y|/|s|` (before
+  damping) and :math:`|g|` over the longest step allowed, :math:`10(1+|x|_\infty)`.
+
+Volumes and evaluations with ``stall`` (one factorisation per evaluation):
+
+=========  =====================  =====================  =====================
+:math:`N`  start 1                second start           third start
+=========  =====================  =====================  =====================
+30         0.469 / 49             0.453 / 63 (0.9)       0.453 / 69 (0.8)
+40         0.458 / 82             0.457 / 65 (0.95)      0.457 / 150 (0.8)
+50         0.461 / 134            0.469 / 86 (0.95)      0.455 / 155 (0.8)
+80         0.441 / 210            not run                not run
+=========  =====================  =====================  =====================
+
+From the start 1, :math:`N=30` ends at a slightly worse local minimum than from the two others.
+
+CUTEst with nonlinear constraints
+---------------------------------
+
+All S2MPJ/CUTEst problems with quadratic or general constraints and an objective, :math:`n\le 200` and
+:math:`m\le 500` at their default size: 317 problems (``benchmarks/nonlinear/run_cutest_nl.py``; budget
+:math:`100(n+1)` evaluations, at most 2000, and 30 s). A point is feasible when the absolute violation is
+at most :math:`10^{-6}`; "best" means within the tolerance, times :math:`\max(1,|f|)`, of the lowest
+feasible value found by the four solvers or by earlier versions of HomeoQN.
+
+==================  =========  ==============================  ==============================
+solver              feasible   best at :math:`10^{-4}`         best at :math:`10^{-6}`
+==================  =========  ==============================  ==============================
+HomeoQN             297        259                             252
+IPOPT_LM            305        257                             243
+PolyQN              297        252                             241
+SLSQP               280        248                             246
+HomeoQN, before     274        234                             222
+==================  =========  ==============================  ==============================
+
+On the problems both solve at :math:`10^{-4}`, HomeoQN takes fewer evaluations than IPOPT_LM on 145 and
+more on 68 (20 ties), than PolyQN 101 and 84 (44), than SLSQP 111 and 74 (33).
+
+**These counts are optimistic for HomeoQN**: its defects were found and corrected on these very
+problems, while the other solvers were run as they are. They need confirmation on other problems. Timings
+are not compared, the machine being shared between runs. The corrections, none specific to a problem:
+
+* map: the floor :math:`\varepsilon` goes from :math:`10^{-12}` to :math:`10^{-13}`, with Newton's iterations continued
+  until each weight is accurate relatively; the artificial box on unbounded directions is smaller;
+* step: rows scaled to unit norm in the linear systems, elastic QP solved in scaled variables, refined on
+  its active rows, and by an indefinite system when the normal equations fail (dependent rows);
+* globalisation: step limited to :math:`10(1+|x|_\infty)`; violation limited to ten times its initial
+  value (at least 10), since the merit can fall without bound while its weights are too small; memory
+  dropped after three short steps in a row;
+* the confirmation of a stop keeps the cap on the multipliers;
+* a run that ends infeasible restarts twice at most, from a point moved at random by 10 %.
+
+HomeoQN finds no feasible point on 13 problems where another solver, or an earlier version, finds one:
+ALJAZZAF, DISC2, DISCS, DRUGDISE, HS87, HS99EXP, LAKES, LOOTSMA, NET1, POLAK5, SNAKE, SSEBNLN and TRO6X2.
+On LAKES, and on MANNE, it stops at once because it finds the linear constraints infeasible.
+
+*Quadratic bounds.* Replacing the linearisation of the inequalities by quadratic upper bounds (scalar or
+diagonal, as in GCMMA) was tried on E1, 17 runs of E2/E3, 101 of these problems and the L-bracket, against
+the version before the last corrections. It saves a few evaluations on small smooth problems (HS043 11 to
+8, HS100 15 to 11), but solves 69 to 76 of the 101 problems, against 75, costs two to eight times more
+per step, and does not improve the L-bracket at :math:`N=30`. It was not kept.
 
 CUTEst (linearly constrained set)
 ---------------------------------

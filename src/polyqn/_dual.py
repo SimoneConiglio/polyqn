@@ -364,8 +364,35 @@ def _dense_or_sparse(R):
     return np.asarray(R), True
 
 
+def _factor_augmented(Sig, E, R, W, Mi):
+    """Solver of [[diag(Sig) - W Mi W^T, R^T], [R, -E]] (dd, dz) = (rd, -rrow), scaled, with refinement."""
+    from scipy.linalg import lu_factor, lu_solve
+
+    n, m = len(Sig), R.shape[0]
+    K = np.zeros((n + m, n + m))
+    K[:n, :n] = np.diag(Sig)
+    if W is not None:
+        K[:n, :n] -= W @ Mi @ W.T
+    K[:n, n:], K[n:, :n], K[n:, n:] = R.T, R, -np.diag(E)
+    t = 1.0 / np.sqrt(np.abs(K).max(axis=1))
+    t = t / np.sqrt((t[:, None] * np.abs(K) * t).max(axis=1))
+    Ks = t[:, None] * K * t
+    Kr = Ks + np.diag(np.r_[np.full(n, 1e-15), np.full(m, -1e-15)])
+    lu = lu_factor(Kr, check_finite=False)
+
+    def solve(rd, rrow):
+        b = t * np.r_[rd, -rrow]
+        x = lu_solve(lu, b, check_finite=False)
+        for _ in range(3):
+            x = x + lu_solve(lu, b - Ks @ x, check_finite=False)
+        x = t * x
+        return x[:n], x[n:]
+
+    return solve
+
+
 def solve_separable_qp(g, D, lo_d, hi_d, R, s, lo, hi, tol=1e-10, max_iter=100, verbose=False, W=None, Mi=None,
-                       matfree=None):
+                       matfree=None, augmented=False):
     r"""Primal-dual interior point for the subproblem with a diagonal metric.
 
     The subproblem has the diagonal curvature ``D``, the bounds ``lo_d <= d <= hi_d`` and rows ``R d``
@@ -388,6 +415,10 @@ def solve_separable_qp(g, D, lo_d, hi_d, R, s, lo, hi, tol=1e-10, max_iter=100, 
     :math:`\mathrm{diag}(D)`, as the compact L-BFGS matrix (:math:`D = \gamma`): the systems are then
     solved with the Sherman-Morrison-Woodbury formula, at an extra cost of :math:`O((n + m) r)` per
     product and :math:`O(m^2 r)` per factorisation.
+
+    ``augmented=True`` solves the ``(n + m)`` indefinite system instead of the normal equations (dense LU):
+    slower, but its accuracy does not suffer from nearly dependent active rows. For small problems on which
+    the default fails.
 
     Returns ``(d, z, zeta, n_iter, converged)``: the step, the row multipliers, the bound multipliers
     (:math:`\zeta = \zeta_u - \zeta_l`), the number of iterations and whether the residual reached
@@ -548,7 +579,10 @@ def solve_separable_qp(g, D, lo_d, hi_d, R, s, lo, hi, tol=1e-10, max_iter=100, 
         Sig = D + np.where(hasl, zl / sl, 0.0) + np.where(hasu, zu / su, 0.0)
         E = np.where(hasp, pp / pip, 0.0) + np.where(hasq, qq / piq, 0.0)
         cg_rtol = max(1e-10, min(1e-6, 1e-3 * err / max(scale, 1e-300)))
-        kkt, Sinv = factor_kkt(Sig, E)
+        if augmented:
+            kkt_aug = _factor_augmented(Sig, E, Rm if dense else Rm.toarray(), W, Mi)
+        else:
+            kkt, Sinv = factor_kkt(Sig, E)
 
         def direction(cl, cu, cp, cq):
             # complementarity targets: sl*zl = cl, su*zu = cu, p*pip = cp, q*piq = cq
@@ -556,8 +590,11 @@ def solve_separable_qp(g, D, lo_d, hi_d, R, s, lo, hi, tol=1e-10, max_iter=100, 
             ap = np.where(hasp, (cp - pp * pip) / pip, 0.0)
             aq = np.where(hasq, (cq - qq * piq) / piq, 0.0)
             # R dd - E dz = -rrow + ap - aq ; Sig dd + R^T dz = -rdt
-            dz = kkt(-rdt, rrow - ap + aq) if m else np.zeros(0)
-            dd = Sinv(-rdt - (RT @ dz if m else 0.0))
+            if augmented:
+                dd, dz = kkt_aug(-rdt, rrow - ap + aq)
+            else:
+                dz = kkt(-rdt, rrow - ap + aq) if m else np.zeros(0)
+                dd = Sinv(-rdt - (RT @ dz if m else 0.0))
             dzl = np.where(hasl, (cl - sl * zl - zl * dd) / sl, 0.0)
             dzu = np.where(hasu, (cu - su * zu + zu * dd) / su, 0.0)
             dp = np.where(hasp, ap + pp / pip * dz, 0.0)

@@ -32,7 +32,26 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 from center_map import WACMap  # noqa: E402
 from homeo_qn import _is_bounded, reduce_polytope  # noqa: E402
-from polyqn import CompactLBFGS  # noqa: E402
+from polyqn import CompactLBFGS as _CompactLBFGS  # noqa: E402
+
+class CompactLBFGS(_CompactLBFGS):
+    """Scale gamma = s.y / s.s, the curvature along the step, instead of y.y / s.y, that of the stiffest
+    direction (on the L-bracket it stays at 1e5 and more, and every step is tiny). Powell's damping alone
+    would divide it by five at each step of negative curvature: it is kept above a tenth of |y| / |s|, y
+    before damping. ``floor`` (|g| over the longest step allowed) keeps the metric from being flatter
+    than any step could use: the step's QP is then almost a linear programme, solved less accurately."""
+
+    floor = 0.0
+
+    def update(self, s, y):
+        if not super().update(s, y):
+            return False
+        s, yd = self._S[-1], self._Y[-1]
+        ss = float(s @ s)
+        self.gamma = max(float(s @ yd) / ss, 0.1 * float(np.linalg.norm(y)) / ss ** 0.5, self.floor)
+        self._cache = None
+        return True
+
 
 
 class _Jac:
@@ -104,12 +123,36 @@ def homeo_nl(prob, cons, memory=10, max_eval=3000, ftol=1e-10, ctol=1e-8, eps_ac
     too. (A loose ``tol`` is no substitute: the predicted decrease
     can be small at one isolated iterate, far from the end. Nor is the best feasible value: it stands
     still while the iterates make progress through slightly infeasible points.)"""
+    kw = dict(memory=memory, ftol=ftol, ctol=ctol, eps_act=eps_act, box_radius=box_radius, verbose=verbose, tol=tol,
+              stall=stall)
+    r = _homeo_nl(prob, cons, max_eval=max_eval, **kw)
+    # ended infeasible (stationary point of the violation, often a symmetric one): two more attempts, from
+    # the end point then from x0, moved at random by a tenth of their size (fixed seed)
+    rng = np.random.default_rng(0)
+    for x in (r["x"], np.asarray(prob.x0, float)):
+        if r["viol_nl"] <= max(1e-6, ctol) or r["nfev"] >= max_eval or r["msg"].startswith("stalled"):
+            break
+        p = copy.copy(prob)
+        p.x0 = np.clip(x + 0.1 * rng.uniform(-1.0, 1.0, len(x)) * (1.0 + np.abs(x)), prob.lb, prob.ub)
+        q = _homeo_nl(p, cons, max_eval=max_eval - r["nfev"], **kw)
+        total = {k: r[k] + q[k] for k in ("nfev", "nit", "hist", "time")}
+        r = {**(q if q["viol_nl"] < r["viol_nl"] else r), **total}
+    return r
+
+
+def _homeo_nl(prob, cons, memory, max_eval, ftol, ctol, eps_act, box_radius, verbose, tol, stall):
     matfree = hasattr(cons, "jvp")
-    lb0, ub0 = np.asarray(prob.lb, float), np.asarray(prob.ub, float)
+    # bounds of 1e10 and more stand for "none" (CUTEst); kept as faces, they make D of that size, and
+    # the slack eps / lambda the map keeps on every face, of the order of 1e-12 D, visible
+    lb0 = np.where(np.asarray(prob.lb, float) <= -1e10, -np.inf, prob.lb)
+    ub0 = np.where(np.asarray(prob.ub, float) >= 1e10, np.inf, prob.ub)
+    if np.any(lb0 != prob.lb) or np.any(ub0 != prob.ub):
+        prob = copy.copy(prob)
+        prob.lb, prob.ub = lb0, ub0
     has_lin_ineq = (prob.A_ub is not None and prob.A_ub.shape[0] > 0) or np.isfinite(lb0).any() or np.isfinite(ub0).any()
     art_lb, art_ub = ~np.isfinite(lb0), ~np.isfinite(ub0)
     if has_lin_ineq and (art_lb.any() or art_ub.any()) and not _is_bounded(prob):
-        R = box_radius * (1.0 + np.abs(prob.x0).max())
+        R = box_radius + 10.0 * np.abs(prob.x0).max()
         prob = copy.copy(prob)
         prob.lb = np.where(art_lb, prob.x0 - R, lb0)
         prob.ub = np.where(art_ub, prob.x0 + R, ub0)
@@ -130,7 +173,7 @@ def homeo_nl(prob, cons, memory=10, max_eval=3000, ftol=1e-10, ctol=1e-8, eps_ac
     t0 = time.time()
 
     if A is not None:
-        cm = WACMap(A, b)
+        cm = WACMap(A, b, eps=1e-13)
         s0 = cm.b - cm.A @ y0
         if s0.min() <= 0:
             yc, _ = cm._start()
@@ -150,9 +193,15 @@ def homeo_nl(prob, cons, memory=10, max_eval=3000, ftol=1e-10, ctol=1e-8, eps_ac
         D = 1.0 + np.abs(y0).max()
         w = None
 
-    def evaluate(wv, ytrial=None):
+    def evaluate(wv, ytrial=None, guess=None):
         if A is not None:
-            y = cm(wv).copy()
+            # lambda o s = wv + eps up to a common factor: w = lambda o (b - A y) - eps gives y back exactly
+            wt = wv + cm.eps
+            if guess is not None and np.all(cm.b - cm.A @ guess[0] > 0):
+                # the straight point is inside: with the same lambda it solves the map's equations, the
+                # Newton iterations start converged (their stopping test leaves errors of 1e-12 / lambda)
+                cm.x, cm.lam = guess[0], guess[1] / wt.sum()
+            y = cm.at(wt / wt.sum()).copy()
             lam, s = cm.lam.copy(), cm.s.copy()
         else:
             y, lam, s = ytrial.copy(), None, None
@@ -175,7 +224,13 @@ def homeo_nl(prob, cons, memory=10, max_eval=3000, ftol=1e-10, ctol=1e-8, eps_ac
     z_nl = np.zeros(mnl)
     # B0 = |g| / L I: a first step of length L = max(1, D / 10): unit length as in PolyQN, longer when the
     # polytope is large (D / 10 alone made the first steps too short on small or unbounded domains)
-    ql = CompactLBFGS(n, memory=memory, gamma=np.linalg.norm(g) / max(1.0, 0.1 * D) + 1e-12)
+
+    def step_max(y):
+        """Longest step tried: with a flat metric (few pairs, negative curvature) the step has no other limit."""
+        return 10.0 * (1.0 + np.abs(y).max())
+
+    gn = float(np.linalg.norm(g))
+    ql = CompactLBFGS(n, memory=memory, gamma=gn / min(max(1.0, 0.1 * D), step_max(y)) if gn > 1e-12 else 1.0)
     gamma0, restarts, small_msg = ql.gamma, 0, None
     act = np.array([], dtype=int)
     act_nl = np.flatnonzero(is_eq)
@@ -190,6 +245,10 @@ def homeo_nl(prob, cons, memory=10, max_eval=3000, ftol=1e-10, ctol=1e-8, eps_ac
 
     warm = {"delta": 0.1 * D}  # trust radius of the elastic QP (Fletcher's Sl1QP), flag of its use
     warm["mu"] = warm["mu0"] = _initial_cap(g, J, c, is_eq)
+    # as theta_max in filter methods: with weights still too small the merit can fall without bound along
+    # a growing violation, and no later increase of the weights brings the iterates back
+    v_cap = 10.0 * max(1.0, float(viol_of(c).max(initial=0.0)))
+    short = 0  # successive short steps
     f_hist, f_stall = [], None  # objective of the iterates, value at the last plateau (``stall``)
     ref_hist = []  # last merit values, for the non-monotone (Grippo-Lampariello-Lucidi) test
     while nf[0] < max_eval:
@@ -231,9 +290,9 @@ def homeo_nl(prob, cons, memory=10, max_eval=3000, ftol=1e-10, ctol=1e-8, eps_ac
             if ql.n_pairs == 0 and ql.gamma <= gamma0 or restarts >= 5:
                 msg = stop
                 break
-            # confirm with a fresh metric, cap and weights: a secant metric that has blown up makes
-            # every step tiny and looks like convergence. No evaluation, one more step computation.
-            warm["mu"] = warm["mu0"]
+            # confirm with a fresh metric and weights: a secant metric that has blown up makes every step
+            # tiny and looks like convergence. No evaluation, one more step computation. The cap stays: the
+            # point is feasible, and a cap below its multipliers would predict a gain at any solution.
             q0 = CompactLBFGS(n, memory=memory, gamma=gamma0)
             d0, act0, nl0, zl0, z0 = _steered_step(q0, g, cm.A if A is not None else None, act, sr, eps_s, J, c,
                                                    is_eq, act_nl, all_nl, warm, ctol)
@@ -248,19 +307,25 @@ def homeo_nl(prob, cons, memory=10, max_eval=3000, ftol=1e-10, ctol=1e-8, eps_ac
             rho = rho0
             phi, dphi = f + rho @ v, dphi0
             ref_hist = []
-        Jtz_old = J.rmv(z_nl)  # before any trial point (matrix-free: the current factorisation)
+        zs = _secant_multipliers(ql, g, cm.A if A is not None else None, act, J, act_nl, is_eq, z_nl)
+        Jtz_old = J.rmv(zs)  # before any trial point (matrix-free: the current factorisation)
+        t = step_max(y) / max(np.abs(d).max(), 1e-300)
+        if t < 1.0:
+            d, dphi = t * d, t * dphi  # the model of the merit is convex: at least that decrease
         dw = lam * (-(cm.A @ d)) if A is not None else None
         alpha, accepted, soc_done = 1.0, False, False
         dcur, dwcur = d, dw
         for ls_it in range(10 if ql.n_pairs > 0 else 30):
             if A is not None:
                 w_try = np.maximum(w + alpha * dwcur, 0.0)
-                trial = evaluate(w_try)
+                trial = evaluate(w_try, guess=(y + alpha * dcur, lam))
             else:
                 w_try = None
                 trial = evaluate(None, y + alpha * dcur)
             y1, lam1, s1, f1, g1, c1, J1, _ = trial
             m1 = merit(f1, c1)
+            if not viol_of(c1).max(initial=0.0) <= max(v_cap, v.max(initial=0.0)):
+                m1 = np.inf
             ref = phi
             if alpha == 1.0 and v.max(initial=0.0) <= 1e-3 and viol_of(c1).max(initial=0.0) <= 0.5 * v.max(initial=0.0):
                 ref = max([phi] + ref_hist[-3:])  # Maratos: full step that restores feasibility
@@ -299,7 +364,7 @@ def homeo_nl(prob, cons, memory=10, max_eval=3000, ftol=1e-10, ctol=1e-8, eps_ac
                 m1 = m1_plain  # the merit of the uncorrected full step, evaluated first
             # quadratic interpolation of the merit along the step, safeguarded in [0.1, 0.5]
             den = 2.0 * (m1 - phi - min(dphi, 0.0) * alpha)
-            q = -min(dphi, 0.0) * alpha / den if den > 0 else 0.5
+            q = -min(dphi, 0.0) * alpha / den if den > 0 else 0.5  # m1 infinite: 0, hence 0.1
             alpha *= max(0.1, min(0.5, q))
         if not accepted:
             if ql.n_pairs > 0 and nf[0] < max_eval:
@@ -323,8 +388,12 @@ def homeo_nl(prob, cons, memory=10, max_eval=3000, ftol=1e-10, ctol=1e-8, eps_ac
                 warm["delta"] = max(np.abs(y1 - y).max(), 1e-3 * D)
         # Lagrangian-gradient difference (the linear constraints cancel)
         sx = y1 - y
-        sy_ = (g1 + J1.rmv(z_nl)) - (g + Jtz_old)
+        sy_ = (g1 + J1.rmv(zs)) - (g + Jtz_old)
+        ql.floor = float(np.linalg.norm(g1)) / step_max(y1)
         ql.update(sx, sy_)
+        short = short + 1 if alpha < 0.1 else 0
+        if short >= 3:  # the memory describes a region the iterates have left: forget it, keep the scale
+            ql, short = CompactLBFGS(n, memory=memory, gamma=ql.gamma), 0
         phi1 = merit(f1, c1)
         ref_hist.append(phi)
         if verbose:
@@ -332,7 +401,7 @@ def homeo_nl(prob, cons, memory=10, max_eval=3000, ftol=1e-10, ctol=1e-8, eps_ac
                   f"|act| {act.size}+{act_nl.size} alpha {alpha:.2g}")
         small = abs(phi - phi1) <= ftol * (1.0 + abs(phi)) and viol_of(c1).max(initial=0.0) <= ctol
         if A is not None:
-            w = w_try / w_try.sum()
+            w = np.maximum(lam1 * s1 - cm.eps, 0.0)  # the weights of the point the map returned
         y, lam, s, f, g, c, J = y1, lam1, s1, f1, g1, c1, J1
         small_msg = "small decrease" if small else None  # confirmed at the next step
         if stall is not None:
@@ -363,6 +432,29 @@ def _initial_cap(g, J, c, is_eq, sample=10):
     nr = np.linalg.norm(np.asarray(J.rows(idx)), axis=1)
     ref = np.median(nr[nr > 0]) if np.any(nr > 0) else 1.0
     return max(1.0, 10.0 * float(np.linalg.norm(g)) / float(ref))
+
+
+def _secant_multipliers(ql, g, A, act, J, act_nl, is_eq, z_nl):
+    """Multipliers of the nonlinear rows for the secant pair.
+
+    Those of the step hold a term (J H J^T)^-1 c that repairs the violation, proportional to the metric B.
+    In y it makes the next B grow, hence the next multipliers: gamma went from 1 to 1e12 in some ten
+    iterations on the L-bracket. When they exceed ten times those of the same active rows with c = 0
+    (independent of the scale of B), the latter are used."""
+    zm = np.abs(z_nl).max(initial=0.0)
+    if act_nl.size == 0 or zm == 0.0:
+        return z_nl
+    rows = [A[act]] if A is not None and act.size else []
+    rows.append(sp.csr_matrix(J.rows(act_nl)))
+    M = sp.vstack(rows).tocsr()
+    _, z = _solve(ql, g, M, np.zeros(M.shape[0]))
+    zn = z[-act_nl.size:]
+    zn = np.where(is_eq[act_nl], zn, np.maximum(zn, 0.0))
+    if not np.all(np.isfinite(zn)) or zm <= 10.0 * np.abs(zn).max():
+        return z_nl
+    out = np.zeros(len(z_nl))
+    out[act_nl] = zn
+    return out
 
 
 def _steered_step(ql, g, A, act, s, eps_s, J, c, is_eq, act_nl, near_nl, warm, ctol):
@@ -493,8 +585,37 @@ def _qp_step(ql, g, A, s, J, c, is_eq, zcap, warm=None, eps_s=None, rel=None):
     R = sp.vstack(blocks).tocsr()
     W, Minv = ql._factors()[:2]
     W, Mi = (W, Minv) if W.shape[1] else (None, None)
-    d, z, zeta, _, ok = solve_separable_qp(g, np.full(n, ql.gamma), lo_d, hi_d, R, np.concatenate(rhs),
-                                           np.concatenate(lo), np.concatenate(hi), tol=1e-12, W=W, Mi=Mi)
+    # scaling: rows of unit norm, d in units of its expected length, objective of order one. The interior
+    # point stops on absolute residuals relative to its largest datum, lost on badly scaled problems
+    rn = np.sqrt(np.asarray(R.multiply(R).sum(axis=1)).ravel())
+    rn = np.where(rn > 0, rn, 1.0)
+    rhs, lo, hi = np.concatenate(rhs), np.concatenate(lo), np.concatenate(hi)
+    gn = float(np.linalg.norm(g))
+    sig = max(gn / ql.gamma, float(np.max(-rhs / rn, initial=0.0)), 1e-300)
+    Rs = (sp.diags(1.0 / rn) @ R).tocsr()
+    best = None
+    for k in range(3):
+        if k:  # rows out of reach (|R_i d| <= |d|, rows of norm 1): their huge slack is the scale of the
+            # interior point's residuals; limited to a value still out of reach
+            rhs = np.where(lo < 0.0, rhs, np.minimum(rhs, 1e2 * n ** 0.5 * sig * rn))
+        U = gn * sig + ql.gamma * sig ** 2
+        fz = U / (sig * rn)  # z = fz z_scaled
+        q = Rs, rhs / (rn * sig), lo / fz, hi / fz
+        for aug in (False, True):
+            d, z, zeta, _, ok = solve_separable_qp(
+                g * (sig / U), np.full(n, ql.gamma * sig ** 2 / U), lo_d / sig, hi_d / sig, *q, tol=1e-12, W=W,
+                Mi=Mi * (sig ** 2 / U) if Mi is not None else None, augmented=aug)
+            if ok or n + len(rhs) > 600:
+                break  # else: nearly dependent active rows, the normal equations have lost their accuracy
+        d, bad = _refine(ql, d, z, zeta, lo_d / sig, hi_d / sig, *q)
+        dm = float(np.abs(d).max())
+        if best is None or bad * sig < best[0]:
+            best = (bad * sig, d, z, zeta, sig, U, fz)
+        if dm > 1e-2 or dm == 0.0:
+            break
+        sig *= 2.0 * dm  # much shorter than expected: its digits are lost in the residual, solve again at its scale
+    _, d, z, zeta, sig, U, fz = best
+    d, z, zeta = np.clip(d * sig, lo_d, hi_d), z * fz, zeta * (U / sig)
     zf = np.zeros(ml)
     if ml:
         zf[gen] = z[:gen.size]
@@ -514,6 +635,38 @@ def _qp_step(ql, g, A, s, J, c, is_eq, zcap, warm=None, eps_s=None, rel=None):
         if bad.size:
             return _qp_step(ql, g, A, s, J, c, is_eq, zcap, warm, eps_s, np.union1d(rel, bad))
     return d, act, act_nl, zf[act], z_nl
+
+
+def _refine(ql, d, z, zeta, lo_d, hi_d, R, r, lo, hi):
+    """Remove the residual the interior point leaves on the active rows (scaled QP of :func:`_qp_step`).
+
+    That residual is relative to the largest datum of the QP; on badly scaled problems it stays far above
+    the violation aimed at. The active rows and bounds are those whose multiplier exceeds their slack (the
+    product of the two is the barrier parameter); the smallest correction in the metric puts them exactly
+    at their limit. It is kept if the largest violation decreases. Elastic rows at their cap are violated
+    on purpose and left alone. Returns the step and its largest violation."""
+    n = len(d)
+    free = (z < hi * (1.0 - 1e-6)) & ((z > lo * (1.0 - 1e-6)) | (lo == 0.0))
+    eq = lo < 0.0
+
+    def worst(x):
+        v = R @ x - r
+        return np.where(eq, np.abs(v), v)[free].max(initial=0.0)
+
+    w0 = worst(d)
+    dist = np.where(zeta > 0, hi_d - d, d - lo_d)
+    fix = np.flatnonzero(np.abs(zeta) > dist)
+    rows = np.flatnonzero(free & (eq | (z > r - R @ d)))
+    if w0 == 0.0 or rows.size + fix.size == 0:
+        return d, w0
+    M = sp.vstack([sp.csr_matrix((np.ones(fix.size), (np.arange(fix.size), fix)), shape=(fix.size, n)), R[rows]]).tocsr()
+    res = np.concatenate([np.where(zeta > 0, hi_d, lo_d)[fix] - d[fix], r[rows] - R[rows] @ d])
+    d2, _ = _solve(ql, np.zeros(n), M, res)
+    if not np.all(np.isfinite(d2)):
+        return d, w0
+    d1 = np.clip(d + d2, lo_d, hi_d)
+    w1 = worst(d1)
+    return (d1, w1) if w1 < w0 else (d, w0)
 
 
 def _solve(ql, g, M, r, dense_max=4000):
@@ -590,9 +743,13 @@ def _solve_rows(fac, Bmul, g, M, r, dense_max=4000):
 
     Hg = H_mul(g)
     k, n = M.shape
+    # rows of unit norm: tau is then relative to each of them. Relative to the largest one, it swamps
+    # the faces (norm 1) next to a nonlinear row of norm 1e4, and M d = r is lost
+    rn = np.sqrt(np.asarray(M.multiply(M).sum(axis=1)).ravel())
+    rn = np.where(rn > 0, rn, 1.0)
+    M, r = (sp.diags(1.0 / rn) @ M).tocsr(), r / rn
     MT = M.T.tocsr()
-    rn = float(abs(M).power(2).sum(axis=1).max()) if k else 1.0
-    tau = 1e-10 * max(h0, 1e-300) * rn
+    tau = 1e-10 * max(h0, 1e-300)
     if k <= dense_max:
         Md = M.toarray()
         MU = Md @ U if U.shape[1] else None
@@ -613,11 +770,11 @@ def _solve_rows(fac, Bmul, g, M, r, dense_max=4000):
     d = -(Hg + H_mul(MT @ z))
     # iterative refinement: the constraints M d = r must hold to round-off (the map bends any
     # residual against the faces, which spoils the linearisation of the nonlinear rows)
-    for _ in range(3):
+    for _ in range(5):
         res = r - M @ d
         if np.abs(res).max() <= 1e-14 * (1.0 + np.abs(r).max()):
             break
         dz = sol(-res)
         z = z + dz
         d = d - H_mul(MT @ dz)
-    return d, z
+    return d, z / rn
