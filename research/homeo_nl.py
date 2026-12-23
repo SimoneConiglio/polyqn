@@ -111,8 +111,9 @@ def homeo_nl(prob, cons, memory=10, max_eval=3000, ftol=1e-10, ctol=1e-7, eps_ac
     mnl = len(c)
     rho = np.zeros(mnl)
     z_nl = np.zeros(mnl)
-    # B0 = |g| I: a first step of unit length, as in PolyQN (|g| / (0.1 D) gave steps too short)
-    ql = CompactLBFGS(n, memory=memory, gamma=np.linalg.norm(g) + 1e-12)
+    # B0 = |g| / L I: a first step of length L = max(1, D / 10): unit length as in PolyQN, longer when the
+    # polytope is large (D / 10 alone made the first steps too short on small or unbounded domains)
+    ql = CompactLBFGS(n, memory=memory, gamma=np.linalg.norm(g) / max(1.0, 0.1 * D) + 1e-12)
     act = np.array([], dtype=int)
     act_nl = np.flatnonzero(is_eq)
     msg = "max evaluations"
