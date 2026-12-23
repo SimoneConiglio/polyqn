@@ -173,7 +173,7 @@ def homeo_nl(prob, cons, memory=10, max_eval=3000, ftol=1e-10, ctol=1e-7, eps_ac
     def merit(f, c):
         return f + rho @ viol_of(c)
 
-    warm = {}  # multipliers of the last full QP
+    warm = {"delta": 0.1 * D}  # trust radius of the elastic QP (Fletcher's Sl1QP), flag of its use
     ref_hist = []  # last merit values, for the non-monotone (Grippo-Lampariello-Lucidi) test
     while nf[0] < max_eval:
         it += 1
@@ -256,6 +256,11 @@ def homeo_nl(prob, cons, memory=10, max_eval=3000, ftol=1e-10, ctol=1e-7, eps_ac
                 continue
             msg = "converged (no further decrease, feasible)" if v.max(initial=0.0) <= 1e-6 else "line search failed"
             break
+        if warm.get("fallback"):
+            if alpha == 1.0 and not soc_done:
+                warm["delta"] = min(2.0 * warm["delta"], 10.0 * D)
+            else:
+                warm["delta"] = max(0.5 * np.abs(y1 - y).max(), 1e-8 * D)
         # Lagrangian-gradient difference (the linear constraints cancel)
         sx = y1 - y
         sy_ = (g1 + J1.rmv(z_nl)) - (g + Jtz_old)
@@ -290,6 +295,8 @@ def _step(ql, g, A, act, s, eps_s, J, c, is_eq, act_nl, near_nl, rounds=12, zcap
     """
     near = np.arange(A.shape[0]) if A is not None else np.array([], int)
     settled = False
+    if warm is not None:
+        warm["fallback"] = False
     for _ in range(rounds):
         rows, rhs = [], []
         if A is not None and act.size:
@@ -325,7 +332,7 @@ def _step(ql, g, A, act, s, eps_s, J, c, is_eq, act_nl, near_nl, rounds=12, zcap
     return d, act, act_nl, z_lin, zfull
 
 
-def _qp_step(ql, g, A, s, J, c, is_eq, zcap, warm=None, eps_s=None):
+def _qp_step(ql, g, A, s, J, c, is_eq, zcap, warm=None, eps_s=None, rel=None):
     """The step's QP on all rows, by PolyQN's primal-dual interior point (``solve_separable_qp``) with
     the compact L-BFGS metric: faces on a single variable become bounds of ``d``, the other faces
     inequality rows, the nonlinear rows elastic (multipliers in [0, zcap], or [-zcap, zcap] for
@@ -333,6 +340,8 @@ def _qp_step(ql, g, A, s, J, c, is_eq, zcap, warm=None, eps_s=None):
     from polyqn._dual import solve_separable_qp
 
     n = len(g)
+    if warm is not None:
+        warm["fallback"] = True
     ml = A.shape[0] if A is not None else 0
     lo_d, hi_d = np.full(n, -np.inf), np.full(n, np.inf)
     gen = np.arange(0)
@@ -349,6 +358,9 @@ def _qp_step(ql, g, A, s, J, c, is_eq, zcap, warm=None, eps_s=None):
         np.minimum.at(hi_d, col[up], bnd[up])
         np.maximum.at(lo_d, col[~up], -bnd[~up])
         gen = np.flatnonzero(~single)
+    # trust region |d_i| <= delta: the elastic step follows the linearisations only where they hold
+    delta = warm.get("delta", np.inf) if warm is not None else np.inf
+    lo_d, hi_d = np.maximum(lo_d, -delta), np.minimum(hi_d, delta)
     blocks, rhs, lo, hi = [], [], [], []
     if gen.size:
         blocks.append(Ac[gen])
@@ -357,7 +369,8 @@ def _qp_step(ql, g, A, s, J, c, is_eq, zcap, warm=None, eps_s=None):
         hi.append(np.full(gen.size, np.inf))
     # dense Jacobian: every row; matrix-free: the rows near activity only (the others cannot bind
     # unless the step is long, and are caught by the crossing test of the next iteration)
-    rel = np.arange(len(c)) if J.mat is not None else np.flatnonzero(is_eq | (c >= -1e-2 * (1.0 + np.abs(c))))
+    if rel is None:
+        rel = np.arange(len(c)) if J.mat is not None else np.flatnonzero(is_eq | (c >= -1e-2 * (1.0 + np.abs(c))))
     blocks.append(sp.csr_matrix(J.rows(rel)))
     rhs.append(-c[rel])
     lo.append(np.where(is_eq[rel], -zcap, 0.0))
@@ -379,6 +392,12 @@ def _qp_step(ql, g, A, s, J, c, is_eq, zcap, warm=None, eps_s=None):
     tol = 1e-12 * (1.0 + (np.abs(z).max() if z.size else 0.0))
     act = np.flatnonzero(zf > tol)
     act_nl = np.union1d(np.flatnonzero(is_eq), np.flatnonzero(z_nl > tol))
+    if rel.size < len(c):
+        # rows left out of the QP: one J d checks them all; any the step violates joins the QP
+        bad = np.flatnonzero(c + J.mv(d) > 1e-12 * (1.0 + np.abs(c)))
+        bad = np.setdiff1d(bad, rel)
+        if bad.size:
+            return _qp_step(ql, g, A, s, J, c, is_eq, zcap, warm, eps_s, np.union1d(rel, bad))
     return d, act, act_nl, zf[act], z_nl
 
 
