@@ -295,6 +295,10 @@ def _step(ql, g, A, act, s, eps_s, J, c, is_eq, act_nl, near_nl, rounds=12, zcap
     """
     near = np.arange(A.shape[0]) if A is not None else np.array([], int)
     settled = False
+    if J.mat is None:
+        # matrix-free (large problems): each round costs a dense factorisation and new Jacobian rows,
+        # and the interior-point QP is robust: hand over to it early
+        rounds = min(rounds, 3)
     if warm is not None:
         warm["fallback"] = False
     for _ in range(rounds):
