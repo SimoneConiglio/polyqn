@@ -189,18 +189,21 @@ class LBracket:
         return np.asarray((self.HT @ Jrt.T).T)  # chain rule through the filter: J_rho = J_rt H
 
     def vjp(self, x, w):
-        """w^T J (one adjoint solve)."""
+        """J^T w (one adjoint solve; w may be an m x k matrix: k right-hand sides at once)."""
         A, RT, expl, _ = self._adjoint_parts(x)
         self.n_adjoint += 1
-        lam = self._lu.solve(A.T @ w)
+        w = np.asarray(w, float)
+        self.n_rhs = getattr(self, "n_rhs", 0) + (w.shape[1] if w.ndim == 2 else 1)
+        lam = self._lu.solve(np.asarray(A.T @ w))
         g = -(RT @ lam)
-        g[self.cons] += w * expl
+        g[self.cons] += w * (expl[:, None] if w.ndim == 2 else expl)
         return self.HT @ g
 
     def jvp(self, x, v):
         """J v (one direct sensitivity solve with the current factorisation)."""
         A, _, expl, R = self._adjoint_parts(x)
         self.n_jvp = getattr(self, "n_jvp", 0) + 1
+        self.n_rhs = getattr(self, "n_rhs", 0) + 1
         u = self.H @ v
         Jv = -(A @ self._lu.solve(R @ u))
         Jv += expl * u[self.cons]

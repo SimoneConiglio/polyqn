@@ -143,6 +143,11 @@ def run_homeo(task):
     def cons(x):
         return pb.constraints(x), pb.jacobian(x), np.zeros(pb.m, bool)
 
+    if task["algo"] == "HomeoQN-MF":  # matrix-free: J v and J^T W, only the active rows formed
+        from homeo_al import NonlinearRows
+
+        cons = NonlinearRows(pb.constraints, pb.vjp, np.zeros(pb.m, bool), jvp=pb.jvp)
+
     x0 = np.full(pb.n, float(task["x0"]))
     prob = Problem("lbracket", pb.n, fg, x0, np.zeros(pb.n), np.ones(pb.n))
     t0 = time.perf_counter()
@@ -154,6 +159,7 @@ def run_homeo(task):
         rec["error"] = f"{type(err).__name__}: {str(err)[:200]}"
     rec["time"] = time.perf_counter() - t0
     rec["fe_solves"], rec["adjoints"] = pb.n_solve, pb.n_adjoint
+    rec["rhs"] = getattr(pb, "n_rhs", pb.n_adjoint * pb.m)  # back-substitutions (dense: m per Jacobian)
     best, hist = None, []
     for k, x in enumerate(xs):
         g = float(np.max(pb.constraints(x)))
@@ -165,7 +171,7 @@ def run_homeo(task):
     if best is not None:
         rec["volume"], rec["max_g"] = best[1], best[2]
         os.makedirs("results/designs", exist_ok=True)
-        np.save(f"results/designs/HomeoQN_N{task['N']}.npy", pb.H @ best[0])
+        np.save(f"results/designs/{task['algo']}_N{task['N']}.npy", pb.H @ best[0])
     else:
         rec["volume"], rec["max_g"] = None, min(h[2] for h in hist) if hist else None
     return rec
@@ -256,7 +262,7 @@ def run_corrected(task):
 
 def _child(task, conn):
     try:
-        if task["algo"] == "HomeoQN":
+        if task["algo"] in ("HomeoQN", "HomeoQN-MF"):
             conn.send(run_homeo(task))
         else:
             conn.send(run_corrected(task) if task.get("correct") else run_one(task))

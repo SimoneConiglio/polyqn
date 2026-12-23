@@ -35,6 +35,47 @@ from homeo_qn import _is_bounded, reduce_polytope  # noqa: E402
 from polyqn import CompactLBFGS  # noqa: E402
 
 
+class _Jac:
+    """The constraint Jacobian at a point, in the variables y (x = x_p + Z y).
+
+    Dense mode: the matrix. Matrix-free mode (``nl`` has ``jvp`` and ``vjp``): products J v and J^T z,
+    and explicit rows computed on demand (one batch of adjoint right-hand sides) and cached: only the
+    rows of the active set are ever formed.
+    """
+
+    def __init__(self, m, n, mat=None, nl=None, x=None, Z=None):
+        self.m, self.n, self.mat, self.nl, self.x, self.Z = m, n, mat, nl, x, Z
+        self._rows = {}
+
+    def mv(self, v):
+        if self.mat is not None:
+            return self.mat @ v
+        return np.asarray(self.nl.jvp(self.x, self.Z @ v if self.Z is not None else v), float)
+
+    def rmv(self, z):
+        if self.mat is not None:
+            return self.mat.T @ z
+        if not np.any(z):
+            return np.zeros(self.n)
+        gx = np.asarray(self.nl.vjp(self.x, z), float)
+        return self.Z.T @ gx if self.Z is not None else gx
+
+    def rows(self, idx):
+        idx = np.asarray(idx, int)
+        if self.mat is not None:
+            return self.mat[idx]
+        new = np.array([i for i in idx if i not in self._rows], int)
+        if new.size:
+            E = np.zeros((self.m, new.size))
+            E[new, np.arange(new.size)] = 1.0
+            G = np.asarray(self.nl.vjp(self.x, E), float)  # n_x x k
+            if self.Z is not None:
+                G = self.Z.T @ G
+            for j, i in enumerate(new):
+                self._rows[int(i)] = G[:, j]
+        return np.array([self._rows[int(i)] for i in idx]).reshape(idx.size, self.n)
+
+
 class _Identity:
     """No linear inequality: x = y, every point allowed."""
 
@@ -46,7 +87,10 @@ class _Identity:
 def homeo_nl(prob, cons, memory=10, max_eval=3000, ftol=1e-10, ctol=1e-7, eps_act=1e-2, box_radius=1e3,
              verbose=False):
     """``prob``: a Problem with the linear constraints. ``cons``: function x -> (c, J, is_eq) of the
-    nonlinear constraints (c_eq = 0, c_ineq <= 0)."""
+    nonlinear constraints (c_eq = 0, c_ineq <= 0), or a matrix-free object with ``c(x)``,
+    ``jvp(x, v) = J v``, ``vjp(x, W) = J^T W`` (W a vector or an m x k matrix) and ``is_eq``: then the
+    Jacobian is never formed, only its rows in the active set (see :class:`_Jac`)."""
+    matfree = hasattr(cons, "jvp")
     lb0, ub0 = np.asarray(prob.lb, float), np.asarray(prob.ub, float)
     has_lin_ineq = (prob.A_ub is not None and prob.A_ub.shape[0] > 0) or np.isfinite(lb0).any() or np.isfinite(ub0).any()
     art_lb, art_ub = ~np.isfinite(lb0), ~np.isfinite(ub0)
@@ -100,11 +144,15 @@ def homeo_nl(prob, cons, memory=10, max_eval=3000, ftol=1e-10, ctol=1e-7, eps_ac
             y, lam, s = ytrial.copy(), None, None
         x = lift(y)
         f, g = prob.fg(x)
-        c, J, is_eq = cons(x)
         nf[0] += 1
         hist.append(f)
+        if matfree:
+            c = np.asarray(cons.c(x), float)
+            return y, lam, s, f, liftT(g), c, _Jac(len(c), len(y), nl=cons, x=x, Z=Zm), cons.is_eq
+        c, J, is_eq = cons(x)
         Jy = J @ Zm if Zm is not None else J
-        return y, lam, s, f, liftT(g), c, np.atleast_2d(Jy), is_eq
+        Jy = np.atleast_2d(Jy)
+        return y, lam, s, f, liftT(g), c, _Jac(len(c), len(y), mat=Jy), is_eq
 
     y, lam, s, f, g, c, J, is_eq = evaluate(w, y0)
     n = len(y)
@@ -155,6 +203,7 @@ def homeo_nl(prob, cons, memory=10, max_eval=3000, ftol=1e-10, ctol=1e-7, eps_ac
         if v.max(initial=0.0) <= 1e-6 and abs(dphi) <= 1e-7 * (1.0 + abs(phi)):
             msg = "converged (predicted decrease at round-off)"
             break
+        Jtz_old = J.rmv(z_nl)  # before any trial point (matrix-free: the current factorisation)
         dw = lam * (-(cm.A @ d)) if A is not None else None
         alpha, accepted, soc_done = 1.0, False, False
         dcur, dwcur = d, dw
@@ -188,8 +237,9 @@ def homeo_nl(prob, cons, memory=10, max_eval=3000, ftol=1e-10, ctol=1e-7, eps_ac
                 if A is not None and act.size:
                     rows.append(cm.A[act])
                     rhs.append(np.zeros(act.size))
-                rows.append(sp.csr_matrix(J[act_nl]))
-                rhs.append(-(c1[act_nl] - J[act_nl] @ (y1 - y) - c[act_nl]) - c[act_nl] - J[act_nl] @ d)
+                Ja = J.rows(act_nl)  # cached in the step
+                rows.append(sp.csr_matrix(Ja))
+                rhs.append(-(c1[act_nl] - Ja @ (y1 - y) - c[act_nl]) - c[act_nl] - Ja @ d)
                 d2, _ = _solve(ql, np.zeros(n), sp.vstack(rows).tocsr(), np.concatenate(rhs))
                 if np.all(np.isfinite(d2)) and np.abs(d2).max() <= np.abs(d).max():
                     dcur = d + d2
@@ -208,7 +258,7 @@ def homeo_nl(prob, cons, memory=10, max_eval=3000, ftol=1e-10, ctol=1e-7, eps_ac
             break
         # Lagrangian-gradient difference (the linear constraints cancel)
         sx = y1 - y
-        sy_ = (g1 + J1.T @ z_nl) - (g + J.T @ z_nl)
+        sy_ = (g1 + J1.rmv(z_nl)) - (g + Jtz_old)
         ql.update(sx, sy_)
         phi1 = merit(f1, c1)
         ref_hist.append(phi)
@@ -246,7 +296,7 @@ def _step(ql, g, A, act, s, eps_s, J, c, is_eq, act_nl, near_nl, rounds=12, zcap
             rows.append(A[act])
             rhs.append(s[act])
         if act_nl.size:
-            rows.append(sp.csr_matrix(J[act_nl]))
+            rows.append(sp.csr_matrix(J.rows(act_nl)))
             rhs.append(-c[act_nl])
         if rows:
             M = sp.vstack(rows).tocsr()
@@ -261,7 +311,7 @@ def _step(ql, g, A, act, s, eps_s, J, c, is_eq, act_nl, near_nl, rounds=12, zcap
         keep_nl = (z_n >= -tolz) | is_eq[act_nl]
         cross = near[(A[near] @ d) > s[near] * (1.0 + 1e-9) + 1e-15] if (A is not None and near.size) else near
         cross = np.setdiff1d(cross, act)
-        cross_nl = near_nl[(c[near_nl] + J[near_nl] @ d) > 1e-12 * (1.0 + np.abs(c[near_nl]))] if near_nl.size else near_nl
+        cross_nl = near_nl[(c[near_nl] + J.mv(d)[near_nl]) > 1e-12 * (1.0 + np.abs(c[near_nl]))] if near_nl.size else near_nl
         cross_nl = np.setdiff1d(cross_nl, act_nl)
         if keep_lin.all() and keep_nl.all() and cross.size == 0 and cross_nl.size == 0:
             settled = True
@@ -269,13 +319,13 @@ def _step(ql, g, A, act, s, eps_s, J, c, is_eq, act_nl, near_nl, rounds=12, zcap
         act = np.union1d(act[keep_lin], cross)
         act_nl = np.union1d(act_nl[keep_nl], cross_nl)
     if not settled:
-        return _qp_step(ql, g, A, s, J, c, is_eq, zcap, warm)
+        return _qp_step(ql, g, A, s, J, c, is_eq, zcap, warm, eps_s)
     zfull = np.zeros(len(c))
     zfull[act_nl] = z_n
     return d, act, act_nl, z_lin, zfull
 
 
-def _qp_step(ql, g, A, s, J, c, is_eq, zcap, warm=None):
+def _qp_step(ql, g, A, s, J, c, is_eq, zcap, warm=None, eps_s=None):
     """The step's QP on all rows, by PolyQN's primal-dual interior point (``solve_separable_qp``) with
     the compact L-BFGS metric: faces on a single variable become bounds of ``d``, the other faces
     inequality rows, the nonlinear rows elastic (multipliers in [0, zcap], or [-zcap, zcap] for
@@ -305,10 +355,13 @@ def _qp_step(ql, g, A, s, J, c, is_eq, zcap, warm=None):
         rhs.append(s[gen])
         lo.append(np.zeros(gen.size))
         hi.append(np.full(gen.size, np.inf))
-    blocks.append(sp.csr_matrix(J))
-    rhs.append(-c)
-    lo.append(np.where(is_eq, -zcap, 0.0))
-    hi.append(np.full(len(c), zcap))
+    # dense Jacobian: every row; matrix-free: the rows near activity only (the others cannot bind
+    # unless the step is long, and are caught by the crossing test of the next iteration)
+    rel = np.arange(len(c)) if J.mat is not None else np.flatnonzero(is_eq | (c >= -1e-2 * (1.0 + np.abs(c))))
+    blocks.append(sp.csr_matrix(J.rows(rel)))
+    rhs.append(-c[rel])
+    lo.append(np.where(is_eq[rel], -zcap, 0.0))
+    hi.append(np.full(rel.size, zcap))
     R = sp.vstack(blocks).tocsr()
     W, Minv = ql._factors()[:2]
     W, Mi = (W, Minv) if W.shape[1] else (None, None)
@@ -321,7 +374,8 @@ def _qp_step(ql, g, A, s, J, c, is_eq, zcap, warm=None):
         zf[idx1] = np.where(up, np.maximum(zcol, 0.0), np.maximum(-zcol, 0.0)) / np.abs(coef)
         # a face is credited only when its bound is the binding one for that variable
         zf[idx1] *= np.isclose(np.where(up, hi_d[col], -lo_d[col]) * np.abs(coef), s[idx1], rtol=1e-12, atol=0)
-    z_nl = z[gen.size:]
+    z_nl = np.zeros(len(c))
+    z_nl[rel] = z[gen.size:]
     tol = 1e-12 * (1.0 + (np.abs(z).max() if z.size else 0.0))
     act = np.flatnonzero(zf > tol)
     act_nl = np.union1d(np.flatnonzero(is_eq), np.flatnonzero(z_nl > tol))
@@ -329,16 +383,81 @@ def _qp_step(ql, g, A, s, J, c, is_eq, zcap, warm=None):
 
 
 def _solve(ql, g, M, r, dense_max=4000):
-    """argmin g.d + 1/2 d.B d s.t. M d = r (least squares if inconsistent), through the k x k system
-    (M H M^T + tau I) z = -M H g - r. With H = h0 I + U K U^T the matrix is formed explicitly and
-    factorised when k <= dense_max (exact and fast); otherwise conjugate gradients."""
+    """argmin g.d + 1/2 d.B d s.t. M d = r (least squares if inconsistent).
+
+    Rows of M on a single variable (bounds) fix that component of d and are eliminated exactly: the
+    compact metric restricted to the free components, gamma I - W_f Minv W_f^T, is inverted by the
+    Sherman-Morrison-Woodbury formula, and only the other rows enter the k x k system."""
+    M = sp.csr_matrix(M)
+    k, n = M.shape
+    nnz = np.diff(M.indptr)
+    single = np.flatnonzero(nnz == 1)
+    cols = M.indices[M.indptr[single]]
+    uniq, cnt = np.unique(cols, return_counts=True)
+    ok = np.isin(cols, uniq[cnt == 1])
+    single, cols = single[ok], cols[ok]
+    if single.size == 0 or k - single.size > n - single.size:
+        # nothing to eliminate, or more rows than free components (inconsistent: the full system's
+        # Tikhonov term gives the least-squares compromise)
+        return _solve_rows(ql.inverse_factors(), ql.B_mul, g, M, r, dense_max)
+    coef = M.data[M.indptr[single]]
+    dF = r[single] / coef
+    free = np.ones(n, bool)
+    free[cols] = False
+    other = np.setdiff1d(np.arange(k), single)
+    dfull = np.zeros(n)
+    dfull[cols] = dF
+    # metric on the free components and its inverse
+    W, Minv = ql._factors()[:2]
+    gam = ql.gamma
+    Bd = ql.B_mul(dfull)
+    gf = (g + Bd)[free]
+    Wf = W[free]
+    if W.shape[1]:
+        Mid = np.linalg.inv(Minv)
+        Kf = np.linalg.inv(Mid - (Wf.T @ Wf) / gam) / gam ** 2
+    else:
+        Kf = np.zeros((0, 0))
+    fac = (1.0 / gam, Wf, Kf)
+    nfree = int(free.sum())
+
+    def Bf(v):
+        return gam * v - Wf @ (Minv @ (Wf.T @ v)) if W.shape[1] else gam * v
+
+    if other.size:
+        M2 = M[other]
+        rr = r[other] - M2 @ dfull
+        u, z2 = _solve_rows(fac, Bf, gf, M2[:, np.flatnonzero(free)], rr, dense_max)
+    else:
+        h0, U, K = fac
+        u = -(h0 * gf + (U @ (K @ (U.T @ gf)) if U.shape[1] else 0.0))
+        z2 = np.zeros(0)
+        M2 = sp.csr_matrix((0, n))
+    d = dfull.copy()
+    d[free] = u
+    # multipliers of the eliminated rows: (g + B d + M2^T z2)_i + coef_i z_i = 0
+    res = g + ql.B_mul(d) + (M2.T @ z2 if other.size else 0.0)
+    z = np.zeros(k)
+    z[single] = -res[cols] / coef
+    z[other] = z2
+    return d, z
+
+
+def _solve_rows(fac, Bmul, g, M, r, dense_max=4000):
+    """argmin g.d + 1/2 d.B d s.t. M d = r with H = B^-1 = h0 I + U K U^T, through the k x k system
+    (M H M^T + tau I) z = -M H g - r: formed and factorised when k <= dense_max, else conjugate
+    gradients."""
     import scipy.linalg as sla
 
-    Hg = ql.H_mul(g)
+    h0, U, K = fac
+
+    def H_mul(v):
+        return h0 * v + (U @ (K @ (U.T @ v)) if U.shape[1] else 0.0)
+
+    Hg = H_mul(g)
     k, n = M.shape
     MT = M.T.tocsr()
-    rn = float(abs(M).power(2).sum(axis=1).max())
-    h0, U, K = ql.inverse_factors()
+    rn = float(abs(M).power(2).sum(axis=1).max()) if k else 1.0
     tau = 1e-10 * max(h0, 1e-300) * rn
     if k <= dense_max:
         Md = M.toarray()
@@ -354,10 +473,10 @@ def _solve(ql, g, M, r, dense_max=4000):
             lu = sla.lu_factor(S, check_finite=False)
             sol = lambda b: sla.lu_solve(lu, b, check_finite=False)  # noqa: E731
     else:
-        op = spla.LinearOperator((k, k), matvec=lambda z: M @ ql.H_mul(MT @ z) + tau * z, dtype=float)
+        op = spla.LinearOperator((k, k), matvec=lambda z: M @ H_mul(MT @ z) + tau * z, dtype=float)
         sol = lambda b: spla.cg(op, b, rtol=1e-12, maxiter=20 * k + 100)[0]  # noqa: E731
     z = sol(-(M @ Hg) - r)
-    d = -(Hg + ql.H_mul(MT @ z))
+    d = -(Hg + H_mul(MT @ z))
     # iterative refinement: the constraints M d = r must hold to round-off (the map bends any
     # residual against the faces, which spoils the linearisation of the nonlinear rows)
     for _ in range(3):
@@ -366,5 +485,5 @@ def _solve(ql, g, M, r, dense_max=4000):
             break
         dz = sol(-res)
         z = z + dz
-        d = d - ql.H_mul(MT @ dz)
+        d = d - H_mul(MT @ dz)
     return d, z
