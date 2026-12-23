@@ -239,17 +239,20 @@ Experiment E1 of gemseo-nlp (14 Hock–Schittkowski problems and Power2, 10 star
 =========  ==========================  ======================
 solver     solved (:math:`10^{-6}`)    median cost (solved)
 =========  ==========================  ======================
-HomeoQN    150                         18
+HomeoQN    150                         16
 PolyQN     150                         18
 SLSQP      150                         19
 IPOPT_LM   150                         24
 =========  ==========================  ======================
 
-Head to head with PolyQN, HomeoQN is cheaper on 77 runs, equal on 29 and dearer on 44. The
-geometric-mean cost ratio is still in PolyQN's favour (0.73) because of two problems, HS071 and
-Power2, where HomeoQN reaches the optimum in about ten evaluations but does not stop: the
-violation plateaus around :math:`10^{-7}` and the merit line search keeps halving. The stopping
-test, not the step, is what remains to fix there.
+Head to head with PolyQN, HomeoQN is cheaper on 79 runs, equal on 31 and dearer on 40; the
+geometric-mean cost ratio is 0.99. Three ingredients were needed near the solution: merit weights
+:math:`\rho_j = 2|z_j|` (with :math:`\rho_j=|z_j|` the predicted decrease vanishes), a second-order
+correction and a non-monotone acceptance of a full step that halves the violation (Maratos effect),
+and an iterative refinement of the step so that the landing rows hold to round-off (otherwise the
+map bends the residual against the faces and the linearisation of the nonlinear rows is lost).
+Power2 remains the weak case (median 33 against 12): a constraint with a vanishing gradient at one
+iterate yields a huge multiplier and penalty weight.
 
 CUTEst (linearly constrained set)
 ---------------------------------
@@ -262,25 +265,31 @@ versions of HomeoQN:
 ==================  ======================  ======================  ======================
 solver              :math:`\tau=10^{-3}`    :math:`\tau=10^{-5}`    :math:`\tau=10^{-7}`
 ==================  ======================  ======================  ======================
-PolyQN              115                     112                     96
-NLOPT_SLSQP         107                     106                     100
-SLSQP               106                     106                     99
+**HomeoQN, final**  **118**                 **117**                 **105**
+PolyQN              112                     109                     93
+NLOPT_SLSQP         106                     105                     99
+SLSQP               105                     105                     98
 NLOPT_MMA           39                      36                      34
-HomeoQN, first      71                      67                      57
-HomeoQN, second     91                      87                      78
-**HomeoQN, final**  **113**                 **111**                 **96**
+HomeoQN, first      71                      67                      56
+HomeoQN, second     91                      87                      77
+HomeoQN, third      113                     111                     95
 ==================  ======================  ======================  ======================
 
 First to second: implicit equalities detected (22 "no interior point" failures removed). Second to
-final: the robust map described below (the 23 Newton failures removed). The final version runs
-without error on 126 problems out of 128 (NASH: polytope reported infeasible; SOSQP1: an empty array
-after reduction; WATER fails in its own code at the start).
+third: the robust map described below (23 Newton failures removed). Third to final: diagonal scaling
+of the variables by their range (HS54), per-component small-step test, small-decrease test relative
+to :math:`|f|` (PENTAGON), start pulled in by :math:`10^{-9}` of the slack instead of
+:math:`10^{-3}`, particular solution of the equalities next to :math:`x_0` (SPANHYD), a single
+feasible point returned at once (SOSQP1). The final version runs without error on 127 of the 128
+problems; NASH is reported infeasible, as it is (every solver ends with violation 1). On SPANHYD it
+reaches :math:`f=239.738`, the CUTEst optimum, where the other solvers stop at 1202.8 or above.
 
-On the 101 problems that HomeoQN and PolyQN both solve at :math:`10^{-5}`, HomeoQN is cheaper
-(geometric-mean evaluation ratio 0.93): cheaper on 48, equal on 24, dearer on 29. Ten problems are
-solved only by HomeoQN, eleven only by PolyQN. Still unsolved although the run ends normally:
-AVION2, HS41, HS54, HS55, RDW2D51F, STANCMIN (stop after one or two evaluations, a stopping test
-at the start), HIMMELBJ, HS105, HS118, HUESTIS, HUESmMOD, NCVXQP1, PENTAGON, QPNBLEND, TARGUS.
+On the 104 problems solved by both HomeoQN and PolyQN at :math:`10^{-5}`, HomeoQN is cheaper
+(geometric-mean evaluation ratio 0.92): cheaper on 51, equal on 23, dearer on 30; 13 problems are
+solved only by HomeoQN, 5 only by PolyQN. Of the problems counted as unsolved, HATFLDH and
+NCVXQP1 end at another local minimum (PolyQN restarted from HomeoQN's point does not improve it);
+HS41, HS55, RDW2D51F, SOSQP1 and STANCMIN start at the optimum and stay there, a difference of
+order :math:`10^{-10}` with the best value found by solvers allowed a :math:`10^{-6}` violation.
 
 Implicit equalities (fixed variables, rows tight on the whole polytope) are detected by one linear
 programme and moved to the null space.

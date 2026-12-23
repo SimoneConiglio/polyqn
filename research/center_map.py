@@ -156,9 +156,18 @@ class CenterMap:
         wt = np.asarray(w, float) + self.eps
         if self.x is None:
             self.x, self.lam = self._start()
+        best = [np.inf, None]
+
+        def keep(res):
+            # remember the most accurate interior solution met, in case no attempt is fully accurate
+            ok_, x_, lam_, s_, err_ = res
+            if lam_ is not None and s_ is not None and np.all(s_ > 0) and err_ < best[0]:
+                best[0], best[1] = err_, (x_.copy(), lam_.copy(), s_.copy())
+            return res
+
         ok, x, lam, s, err = False, None, None, None, np.inf
         if np.all(self.b - self.A @ self.x > 0):
-            ok, x, lam, s, err = self._newton(self.x.copy(), self.lam.copy(), wt)
+            ok, x, lam, s, err = keep(self._newton(self.x.copy(), self.lam.copy(), wt))
         good = getattr(self, "_good", None)
         if not ok and good is not None:
             # continuation from the last converged weights, geometric in each weight
@@ -167,6 +176,8 @@ class CenterMap:
                 for t in np.linspace(0.0, 1.0, stages + 1)[1:]:
                     wk = wg ** (1.0 - t) * wt ** t
                     ok, xg, lg, s, err = self._newton(xg, lg, wk)
+                    if t == 1.0:
+                        keep((ok, xg, lg, s, err))
                     if not ok:
                         break
                 if ok:
@@ -175,9 +186,12 @@ class CenterMap:
         if not ok:
             # globally convergent fallback: primal damped Newton from the last converged point
             for xs in ([good[0]] if good is not None else []) + [self.x] + [self._start()[0]]:
-                ok, x, lam, s, err = self._primal(xs.copy(), wt)
+                ok, x, lam, s, err = keep(self._primal(xs.copy(), wt))
                 if ok:
                     break
+        if not ok and best[0] < 1e-8:
+            # no attempt reached the tight accuracy: the best one is accurate enough to proceed
+            ok, (x, lam, s), err = True, best[1], best[0]
         if not ok:
             raise RuntimeError(f"centre map: Newton did not converge (err {err:.2e})")
         self.x, self.lam, self.s = x, lam, s
