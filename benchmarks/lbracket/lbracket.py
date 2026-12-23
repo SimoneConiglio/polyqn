@@ -150,8 +150,11 @@ class LBracket:
         return self.stress(x)[self.cons] - 1.0
 
     def _adjoint_parts(self, x):
-        """A (m x free dofs: d stress / d u), R^T (n x free dofs: -(dK/drt) u) and the explicit term."""
+        """A (m x free dofs: d stress / d u), R^T (n x free dofs: -(dK/drt) u) and the explicit term
+        (cached for the current state: no new factorisation, no reassembly)."""
         self._state(x)
+        if getattr(self, "_parts_of", None) is self._x:
+            return self._parts
         rt = np.clip(self._rt, 1e-12, None)
         c = self.cons
         vm = np.maximum(self._vm[c], 1e-300)
@@ -169,11 +172,12 @@ class LBracket:
         keepR = self.loc >= 0
         R = sp.csr_matrix((Rv[keepR], (self.loc[keepR], np.repeat(np.arange(self.n), 8).reshape(-1, 8)[keepR])), shape=(nf, self.n))
         expl = self.q * rt[c] ** (self.q - 1) * self._vm[c] / self.sigma_lim
-        return A, R.T.tocsr(), expl
+        self._parts, self._parts_of = (A, R.T.tocsr(), expl, R.tocsr()), self._x
+        return self._parts
 
     def jacobian(self, x):
         """Dense m x n Jacobian of :meth:`constraints` (adjoint method, ``m`` right-hand sides)."""
-        A, RT, expl = self._adjoint_parts(x)
+        A, RT, expl, _ = self._adjoint_parts(x)
         self.n_adjoint += 1
         c = self.cons
         Jrt = np.empty((self.m, self.n))
@@ -186,12 +190,21 @@ class LBracket:
 
     def vjp(self, x, w):
         """w^T J (one adjoint solve)."""
-        A, RT, expl = self._adjoint_parts(x)
+        A, RT, expl, _ = self._adjoint_parts(x)
         self.n_adjoint += 1
         lam = self._lu.solve(A.T @ w)
         g = -(RT @ lam)
         g[self.cons] += w * expl
         return self.HT @ g
+
+    def jvp(self, x, v):
+        """J v (one direct sensitivity solve with the current factorisation)."""
+        A, _, expl, R = self._adjoint_parts(x)
+        self.n_jvp = getattr(self, "n_jvp", 0) + 1
+        u = self.H @ v
+        Jv = -(A @ self._lu.solve(R @ u))
+        Jv += expl * u[self.cons]
+        return Jv
 
     # ------------------------------------------- unified aggregation and relaxation (Verbart et al. 2017)
     def uar_local(self, x):
@@ -215,7 +228,7 @@ class LBracket:
         rt = np.clip(self._rt, 1e-12, None)[c]
         vm = np.maximum(self._vm[c], 1e-300)
         # g_i = rt_i (vm_i / s - 1): d/du through vm, explicit d/drt_i = vm_i/s - 1
-        A, RT, _ = self._adjoint_parts(x)
+        A, RT, _, _ = self._adjoint_parts(x)
         # A holds rt^q / s * dvm/du: rescale rows to rt / s * dvm/du
         Ascale = sp.diags(rt / np.maximum(rt ** self.q, 1e-300)) @ A
         self.n_adjoint += 1

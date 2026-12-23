@@ -96,16 +96,16 @@ def _scaled(prob, S=None):
     return q, c, S
 
 
-def _homeo_qn(prob, keep_act, memory, max_eval, gtol, ftol, eps_act, pull, verbose, box_radius, ql0=None,
-              cache=None, dtol=0.0):
-    # The map needs a bounded polytope: variables without a finite bound get an artificial one at
-    # box_radius * (1 + |x0|_inf) from x0 (reported in the result when it is active at the end).
+def _setup_map(prob, pull=1e-9, box_radius=10.0, cache=None):
+    """The weighted-centre map of prob's polytope and the weights of a start pulled inside it.
+
+    Returns a dict: ``prob`` (with any artificial box), ``cm`` (the map, set at the start), ``lift`` and
+    ``Z`` (x = x_p + Z y), ``y`` and ``w`` (start and its weights), ``D`` (a length scale), ``R`` and
+    ``art_lb``/``art_ub`` (the artificial box); ``single=True`` when the polytope is a point ``xp``.
+    """
     import copy
 
     lb0, ub0 = np.asarray(prob.lb, float), np.asarray(prob.ub, float)
-    if (prob.A_ub is None or prob.A_ub.shape[0] == 0) and not (np.isfinite(lb0).any() or np.isfinite(ub0).any()):
-        return _free_qn(prob, memory=memory, max_eval=max_eval, ftol=min(ftol, 1e-12) if ql0 is None else ftol,
-                        ql0=ql0, dtol=dtol)
     R = box_radius * (1.0 + np.abs(prob.x0).max())
     art_lb, art_ub = ~np.isfinite(lb0), ~np.isfinite(ub0)
     if art_lb.any() or art_ub.any():
@@ -122,10 +122,7 @@ def _homeo_qn(prob, keep_act, memory, max_eval, gtol, ftol, eps_act, pull, verbo
             cache["poly"] = (A, b, xp, Z)
     if Z is not None and Z.shape[1] == 0:
         # the linear constraints leave a single point
-        t0 = time.time()
-        f, _ = prob.fg(xp)
-        return dict(x=xp, f=f, nfev=1, nit=0, viol=prob.violation(xp), time=time.time() - t0,
-                    msg="single feasible point", hist=[f], newton=0, artificial_bound_active=False, ql=ql0)
+        return dict(single=True, xp=xp, prob=prob)
     lift = (lambda y: xp + Z @ y) if Z is not None else (lambda y: y)
     y0 = np.linalg.lstsq(Z, prob.x0 - xp, rcond=None)[0] if Z is not None else prob.x0.astype(float).copy()
     cm = WACMap(A, b)
@@ -152,6 +149,31 @@ def _homeo_qn(prob, keep_act, memory, max_eval, gtol, ftol, eps_act, pull, verbo
     w = lam_c * sy
     cm.x, cm.lam = ys.copy(), lam_c / w.sum()
     w = w / w.sum()
+
+    return dict(single=False, prob=prob, cm=cm, lift=lift, Z=Z, y=ys, w=w, D=D, R=R, art_lb=art_lb,
+                art_ub=art_ub)
+
+
+def _homeo_qn(prob, keep_act, memory, max_eval, gtol, ftol, eps_act, pull, verbose, box_radius, ql0=None,
+              cache=None, dtol=0.0):
+    # The map needs a bounded polytope: variables without a finite bound get an artificial one at
+    # box_radius * (1 + |x0|_inf) from x0 (reported in the result when it is active at the end).
+    import copy
+
+    lb0, ub0 = np.asarray(prob.lb, float), np.asarray(prob.ub, float)
+    if (prob.A_ub is None or prob.A_ub.shape[0] == 0) and not (np.isfinite(lb0).any() or np.isfinite(ub0).any()):
+        return _free_qn(prob, memory=memory, max_eval=max_eval, ftol=min(ftol, 1e-12) if ql0 is None else ftol,
+                        ql0=ql0, dtol=dtol)
+    S_ = _setup_map(prob, pull, box_radius, cache)
+    if S_["single"]:
+        t0 = time.time()
+        xp = S_["xp"]
+        f, _ = S_["prob"].fg(xp)
+        return dict(x=xp, f=f, nfev=1, nit=0, viol=S_["prob"].violation(xp), time=time.time() - t0,
+                    msg="single feasible point", hist=[f], newton=0, artificial_bound_active=False, ql=ql0)
+    prob, cm, lift, Z, ys, w, D, R = (S_[k] for k in ("prob", "cm", "lift", "Z", "y", "w", "D", "R"))
+    art_lb, art_ub = S_["art_lb"], S_["art_ub"]
+    s0 = cm.b - cm.A @ ys
 
     nf = [0]
     hist = []
