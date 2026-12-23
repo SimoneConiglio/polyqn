@@ -1,0 +1,11 @@
+{
+ "size": "M",
+ "split": "validation",
+ "start": "uniform",
+ "seconds": 240.0,
+ "memory": 3.0,
+ "family": "C",
+ "solver": "IPOPT",
+ "cause": "time",
+ "message": "stopped after 240.0 s"
+}

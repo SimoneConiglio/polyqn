@@ -1,0 +1,27 @@
+{
+ "size": "M",
+ "split": "validation",
+ "start": "infeasible",
+ "seconds": 240.0,
+ "memory": 3.0,
+ "family": "B2",
+ "solver": "SLSQP",
+ "cause": "",
+ "instance": "B2-bridge-n1000",
+ "n": 1000,
+ "m": 6018,
+ "linear": 0,
+ "message": "More than 3*n iterations in LSQ subproblem",
+ "time": 103.48974183700011,
+ "cpu": 89.24788197,
+ "counters": {
+  "c": 3,
+  "factor": 2,
+  "rhs": 6006,
+  "f": 2,
+  "grad": 2,
+  "jac": 2
+ },
+ "f": 1.9693298363713652,
+ "viol": 27.158276249538623
+}

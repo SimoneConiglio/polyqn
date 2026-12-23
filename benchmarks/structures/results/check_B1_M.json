@@ -1,0 +1,84 @@
+{
+ "B1-cantilever-n992": {
+  "reference": {
+   "status": "Solved",
+   "lower_bound": 0.23468762096519247,
+   "how": "SOCP, clarabel",
+   "socp_value": 0.23468762106733757,
+   "kind": "global",
+   "value": 0.2346876213938949
+  },
+  "runs": [
+   {
+    "size": "M",
+    "split": "tuning",
+    "start": "uniform",
+    "seconds": 60.0,
+    "memory": 3.0,
+    "family": "B1",
+    "solver": "IPOPT",
+    "cause": "",
+    "instance": "B1-cantilever-n992",
+    "n": 992,
+    "m": 0,
+    "linear": 1,
+    "message": "Maximum number of iterations exceeded (can be specified by an option).",
+    "time": 8.243477805999987,
+    "cpu": 8.224154689,
+    "counters": {
+     "grad": 1002,
+     "c": 4525,
+     "f": 4525,
+     "factor": 4254,
+     "rhs": 8508
+    },
+    "f": 0.23468790683309562,
+    "viol": 8.772176463765634e-09,
+    "verdict": "solved",
+    "verdict_loose": "solved",
+    "gap": 1.216251624285843e-06
+   }
+  ]
+ },
+ "B1-bridge-n1000": {
+  "reference": {
+   "status": "Solved",
+   "lower_bound": 0.29515007339216515,
+   "how": "SOCP, clarabel",
+   "socp_value": 0.29515007349611555,
+   "kind": "global",
+   "value": 0.2951500736125522
+  },
+  "runs": [
+   {
+    "size": "M",
+    "split": "validation",
+    "start": "uniform",
+    "seconds": 60.0,
+    "memory": 3.0,
+    "family": "B1",
+    "solver": "IPOPT",
+    "cause": "",
+    "instance": "B1-bridge-n1000",
+    "n": 1000,
+    "m": 0,
+    "linear": 1,
+    "message": "Algorithm terminated successfully at a locally optimal point, satisfying the convergence tolerances (can be specified by options).",
+    "time": 5.950109868000027,
+    "cpu": 5.944980558,
+    "counters": {
+     "grad": 746,
+     "c": 2949,
+     "f": 2949,
+     "factor": 2761,
+     "rhs": 8283
+    },
+    "f": 0.2951574448829627,
+    "viol": 0.0,
+    "verdict": "solved",
+    "verdict_loose": "solved",
+    "gap": 2.49746521160687e-05
+   }
+  ]
+ }
+}

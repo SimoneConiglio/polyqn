@@ -1,0 +1,78 @@
+{
+ "A2-short-n10000": {
+  "reference": {
+   "value": 39696.17687483239,
+   "lower_bound": 39696.17687483239,
+   "kind": "global",
+   "how": "semi-analytic"
+  },
+  "runs": [
+   {
+    "size": "L",
+    "split": "tuning",
+    "start": "uniform",
+    "seconds": 60.0,
+    "memory": 3.0,
+    "family": "A2",
+    "solver": "IPOPT",
+    "cause": "",
+    "instance": "A2-short-n10000",
+    "n": 10000,
+    "m": 5001,
+    "linear": 5000,
+    "message": "Algorithm terminated successfully at a locally optimal point, satisfying the convergence tolerances (can be specified by options).",
+    "time": 3.427950934999899,
+    "cpu": 3.5020540330000003,
+    "counters": {
+     "jac": 86,
+     "grad": 85,
+     "c": 84,
+     "f": 84
+    },
+    "f": 39696.176673373186,
+    "viol": 9.97848537132029e-09,
+    "verdict": "solved",
+    "verdict_loose": "solved",
+    "gap": -5.075027840445287e-09
+   }
+  ]
+ },
+ "A2-vanderplaats-n10000": {
+  "reference": {
+   "value": 63665.11206300362,
+   "lower_bound": 63665.11206300362,
+   "kind": "global",
+   "how": "semi-analytic"
+  },
+  "runs": [
+   {
+    "size": "L",
+    "split": "validation",
+    "start": "uniform",
+    "seconds": 60.0,
+    "memory": 3.0,
+    "family": "A2",
+    "solver": "IPOPT",
+    "cause": "",
+    "instance": "A2-vanderplaats-n10000",
+    "n": 10000,
+    "m": 5001,
+    "linear": 5000,
+    "message": "Algorithm terminated successfully at a locally optimal point, satisfying the convergence tolerances (can be specified by options).",
+    "time": 1.484538437999845,
+    "cpu": 1.5649779549999998,
+    "counters": {
+     "jac": 32,
+     "grad": 31,
+     "c": 30,
+     "f": 30
+    },
+    "f": 63665.11173986907,
+    "viol": 9.97635152266696e-09,
+    "verdict": "solved",
+    "verdict_loose": "solved",
+    "gap": -5.075535670087399e-09
+   }
+  ]
+ }
+}

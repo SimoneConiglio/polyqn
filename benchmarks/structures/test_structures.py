@@ -1,0 +1,139 @@
+"""python -m pytest benchmarks/structures/test_structures.py"""
+
+import sys
+from pathlib import Path
+
+import numpy as np
+import pytest
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from structures import FAMILIES, kkt_residual, load  # noqa: E402
+from structures.beam import Cantilever  # noqa: E402
+from structures.plate import EY, NU, PRESSURE, SIDE, Plate  # noqa: E402
+from structures.truss import Truss  # noqa: E402
+
+SPLITS = ("tuning", "validation")
+HIDDEN = [f for f in FAMILIES if f not in ("B1v", "B2", "B3", "C")]
+
+
+@pytest.mark.parametrize("split", SPLITS)
+@pytest.mark.parametrize("fam,hidden", [(f, False) for f in FAMILIES] + [(f, True) for f in HIDDEN])
+def test_derivatives(fam, hidden, split):
+    p = load(fam, "S", split, hidden)
+    rng = np.random.default_rng(1)
+    x = p.starts["random"]
+    v = rng.standard_normal(p.n)
+    e = 1e-30
+    z = x + 1j * e * v
+    g = p.grad(x)
+    assert np.imag(p.f(z)) / e == pytest.approx(g @ v, rel=1e-9)
+    if p.m:
+        Jv = p.jvp(x, v)
+        np.testing.assert_allclose(np.imag(p.c(z)) / e, Jv, atol=1e-9 * np.abs(Jv).max())
+        W = rng.standard_normal((p.m, 3))
+        JW = p.vjp(x, W)
+        np.testing.assert_allclose(v @ JW, Jv @ W, rtol=1e-8)
+        np.testing.assert_allclose(p.vjp(x, W[:, 0]), JW[:, 0], atol=1e-9 * np.abs(JW).max())
+        J = p.jac(x)
+        np.testing.assert_allclose(J @ v, Jv, atol=1e-9 * np.abs(Jv).max())
+        # and central differences, independent of the complex arithmetic
+        t = 1e-6
+        fd = (p.c(x + t * v * x) - p.c(x - t * v * x)) / (2 * t)
+        ref = p.jvp(x, v * x)
+        np.testing.assert_allclose(fd, ref, atol=1e-5 * np.abs(ref).max())
+
+
+@pytest.mark.parametrize("fam", FAMILIES)
+@pytest.mark.parametrize("split", SPLITS)
+def test_starts(fam, split):
+    p = load(fam, "S", split)
+    assert p.violation(p.starts["uniform"]) <= 1e-9
+    assert p.violation(p.starts["infeasible"]) > 1e-2
+    x = p.x0
+    p.counters.clear()
+    p.f(x), p.grad(x), p.c(x)
+    assert p.counters["factor"] <= 1
+
+
+def test_beam_theory():
+    """Without the bounds on b and h the published continuous optimum is 53,714."""
+    d = Cantilever(5).d
+    theory = 12 * (6 * d["P"] / (400 * d["sigma"])) ** (2 / 3) * d["L"] ** (5 / 3)
+    assert theory == pytest.approx(53713.9, abs=0.1)
+    p = Cantilever(20000)
+    p.lb = 0 * p.lb
+    s = (p.a / np.sqrt(20.0)) ** (2 / 3)
+    assert p.l * s.sum() == pytest.approx(theory, rel=1e-4)
+    assert p.reference()["value"] >= p.l * s.sum() - 1e-6  # the bounds can only increase it
+
+
+def test_beam_deflection_recursion():
+    """The closed form against the recursion of listing 3."""
+    p = Cantilever(37, deflection=True)
+    x = p.starts["random"]
+    b, h = p._bh(x)
+    P, E, L, l = p.d["P"], p.d["E"], p.d["L"], p.l
+    y = yp = al = 0.0
+    for i in range(p.N):
+        I = b[i] * h[i] ** 3 / 12
+        al += l
+        y += 0.5 * P * l * l * (L - al + 2 * l / 3) / (E * I) + yp * l
+        yp += P * l * (L + 0.5 * l - al) / (E * I)
+    assert p.tip(x) == pytest.approx(y, rel=1e-12)
+
+
+@pytest.mark.parametrize("fam", ["A1", "A2"])
+@pytest.mark.parametrize("split", SPLITS)
+def test_beam_reference(fam, split):
+    for size in ("S", "M", "L"):
+        p = load(fam, size, split)
+        r = p.reference()
+        assert p.violation(r["x"]) <= 1e-10
+        assert r["value"] == pytest.approx(r["lower_bound"], rel=1e-9)
+        if fam == "A2":
+            assert p.c(r["x"])[-1] > -1e-9  # the deflection limit is active
+        if size == "S":
+            assert kkt_residual(p, r["x"]) < 1e-6
+
+
+def test_truss_statics():
+    """Two-bar check of the stiffness: equilibrium residual, and energy = work of the load."""
+    p = Truss(4, kind="B2", config="bridge")
+    x = p.starts["random"]
+    p._state(x)
+    q = p._sig() * x[:, None]
+    Be = p._BT().multiply((p.len / 1000.0)[:, None]).T
+    np.testing.assert_allclose(Be @ q, p.F, atol=1e-9)
+    np.testing.assert_allclose((q**2 * (p.len / x)[:, None]).sum(0) / 1000.0, (p.F * p.U).sum(0), rtol=1e-9)
+
+
+@pytest.mark.parametrize("fam", ["B1", "B1v"])
+@pytest.mark.parametrize("split", SPLITS)
+def test_truss_reference(fam, split):
+    p = load(fam, "S", split)
+    r = p.reference()
+    assert p.violation(r["x"]) <= 1e-9
+    assert r["value"] == pytest.approx(r["lower_bound"], rel=1e-6)
+    assert kkt_residual(p, r["x"]) < 1e-3
+    assert kkt_residual(p, p.starts["random"]) > 1e-2
+    s = p.reference("scs", 1e-7)
+    assert s["value"] == pytest.approx(r["value"], rel=1e-4)
+
+
+@pytest.mark.parametrize("support,w,m", [("clamped", 0.00126, 0.0513), ("simple", 0.00406, 0.0479)])
+def test_plate_series(support, w, m):
+    """Timoshenko: deflection at the centre, and bending moment (mid-edge if clamped, centre if simple)."""
+    p = Plate(40, support)
+    t = 5.0
+    x = np.full(p.n, t)
+    v = p._vm(x)[1] * t * 300.0
+    D = EY * t**3 / 12 / (1 - NU**2)
+    assert abs(p.U[p.wc, 0]) == pytest.approx(w * PRESSURE * SIDE**4 / D, rel=0.01)
+    M = m * PRESSURE * SIDE**2
+    vm = 6 * M / t**2 * (np.sqrt(1 - NU + NU**2) if support == "clamped" else 1.0)
+    if support == "clamped":  # stresses are at the element centres: quadratic extrapolation to the edge
+        v0, v1, v2 = (v[i * p.N + p.N - 1] for i in range(3))
+        got = 1.875 * v0 - 1.25 * v1 + 0.375 * v2
+    else:
+        got = v[-1]
+    assert got == pytest.approx(vm, rel=0.01)

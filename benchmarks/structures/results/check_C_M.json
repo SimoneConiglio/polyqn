@@ -1,0 +1,50 @@
+{
+ "C-simple-n1024": {
+  "reference": {
+   "kind": "none",
+   "lower_bound": null,
+   "value": null,
+   "how": ""
+  },
+  "runs": [
+   {
+    "size": "M",
+    "split": "tuning",
+    "start": "uniform",
+    "seconds": 60.0,
+    "memory": 3.0,
+    "family": "C",
+    "solver": "IPOPT",
+    "cause": "time",
+    "message": "stopped after 60.0 s",
+    "verdict": "no reference",
+    "verdict_loose": "no reference",
+    "gap": null
+   }
+  ]
+ },
+ "C-clamped-n1024": {
+  "reference": {
+   "kind": "none",
+   "lower_bound": null,
+   "value": null,
+   "how": ""
+  },
+  "runs": [
+   {
+    "size": "M",
+    "split": "validation",
+    "start": "uniform",
+    "seconds": 60.0,
+    "memory": 3.0,
+    "family": "C",
+    "solver": "IPOPT",
+    "cause": "time",
+    "message": "stopped after 60.0 s",
+    "verdict": "no reference",
+    "verdict_loose": "no reference",
+    "gap": null
+   }
+  ]
+ }
+}

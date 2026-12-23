@@ -1,0 +1,11 @@
+{
+ "size": "M",
+ "split": "validation",
+ "start": "infeasible",
+ "seconds": 240.0,
+ "memory": 3.0,
+ "family": "B3",
+ "solver": "SLSQP",
+ "cause": "time",
+ "message": "stopped after 240.0 s"
+}
