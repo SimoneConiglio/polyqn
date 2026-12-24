@@ -1,0 +1,282 @@
+{
+ "A1-short-n10000": {
+  "kind": "global",
+  "lower_bound": 31384.93552022358,
+  "value": 31384.93552022358,
+  "how": "semi-analytic"
+ },
+ "A1-vanderplaats-n10000": {
+  "kind": "global",
+  "lower_bound": 53749.44294648105,
+  "value": 53749.44294648105,
+  "how": "semi-analytic"
+ },
+ "A1-short-n1000": {
+  "kind": "global",
+  "lower_bound": 31430.643620831957,
+  "value": 31430.643620831957,
+  "how": "semi-analytic"
+ },
+ "A1-vanderplaats-n1000": {
+  "kind": "global",
+  "lower_bound": 53827.75193030449,
+  "value": 53827.75193030449,
+  "how": "semi-analytic"
+ },
+ "A1-short-n100": {
+  "kind": "global",
+  "lower_bound": 31884.04078948901,
+  "value": 31884.04078948901,
+  "how": "semi-analytic"
+ },
+ "A1-vanderplaats-n100": {
+  "kind": "global",
+  "lower_bound": 54605.116186686966,
+  "value": 54605.116186686966,
+  "how": "semi-analytic"
+ },
+ "A2-short-n10000": {
+  "kind": "global",
+  "lower_bound": 39696.17687483239,
+  "value": 39696.17687483239,
+  "how": "semi-analytic"
+ },
+ "A2-vanderplaats-n10000": {
+  "kind": "global",
+  "lower_bound": 63665.11206300362,
+  "value": 63665.11206300362,
+  "how": "semi-analytic"
+ },
+ "A2-short-n1000": {
+  "kind": "global",
+  "lower_bound": 39696.503207347785,
+  "value": 39696.503207347785,
+  "how": "semi-analytic"
+ },
+ "A2-vanderplaats-n1000": {
+  "kind": "global",
+  "lower_bound": 63665.62390467361,
+  "value": 63665.62390467361,
+  "how": "semi-analytic"
+ },
+ "A2-short-n100": {
+  "kind": "global",
+  "lower_bound": 39720.68650469441,
+  "value": 39720.68650469441,
+  "how": "semi-analytic"
+ },
+ "A2-vanderplaats-n100": {
+  "kind": "global",
+  "lower_bound": 63704.47311735134,
+  "value": 63704.47311735134,
+  "how": "semi-analytic"
+ },
+ "B1-cantilever-n992": {
+  "kind": "global",
+  "lower_bound": 0.23468762096519247,
+  "value": 0.2346876213938949,
+  "how": "SOCP, clarabel"
+ },
+ "B1-bridge-n1000": {
+  "kind": "global",
+  "lower_bound": 0.29515007339216515,
+  "value": 0.2951500736125522,
+  "how": "SOCP, clarabel"
+ },
+ "B1-cantilever-n132": {
+  "kind": "global",
+  "lower_bound": 0.294800410505428,
+  "value": 0.2948004107522623,
+  "how": "SOCP, clarabel"
+ },
+ "B1-bridge-n135": {
+  "kind": "global",
+  "lower_bound": 0.4669444273606791,
+  "value": 0.46694442766156874,
+  "how": "SOCP, clarabel"
+ },
+ "B1v-cantilever-n992": {
+  "kind": "global",
+  "lower_bound": 1.366840179722173,
+  "value": 1.366840180079873,
+  "how": "SOCP, clarabel"
+ },
+ "B1v-bridge-n1000": {
+  "kind": "global",
+  "lower_bound": 1.6525735412680413,
+  "value": 1.6525735415210445,
+  "how": "SOCP, clarabel"
+ },
+ "B1v-cantilever-n132": {
+  "kind": "global",
+  "lower_bound": 1.6321577866238084,
+  "value": 1.6321577868951795,
+  "how": "SOCP, clarabel"
+ },
+ "B1v-bridge-n135": {
+  "kind": "global",
+  "lower_bound": 2.4646644274035245,
+  "value": 2.4646644311269648,
+  "how": "SOCP, clarabel"
+ },
+ "B2-cantilever-n132": {
+  "kind": "lower bound",
+  "lower_bound": 8.639621894557797,
+  "value": 8.64199556167073,
+  "how": "SOCP, clarabel",
+  "best_known_by": "SLSQP from uniform"
+ },
+ "B2-bridge-n135": {
+  "kind": "lower bound",
+  "lower_bound": 5.277457976062003,
+  "value": 5.283436179225594,
+  "how": "SOCP, clarabel",
+  "best_known_by": "SLSQP from infeasible"
+ },
+ "B2sym-cantilever-n132": {
+  "kind": "lower bound",
+  "lower_bound": 8.639621894539783,
+  "value": 8.641995562138014,
+  "how": "SOCP, clarabel",
+  "best_known_by": "SLSQP from infeasible"
+ },
+ "B2sym-bridge-n135": {
+  "kind": "lower bound",
+  "lower_bound": 5.277457976062151,
+  "value": 5.283436179174432,
+  "how": "SOCP, clarabel",
+  "best_known_by": "SLSQP from infeasible"
+ },
+ "B3-cantilever-n132": {
+  "kind": "lower bound",
+  "lower_bound": 8.639621894557797,
+  "value": 14.02123262694345,
+  "how": "SOCP, clarabel",
+  "best_known_by": "IPOPT from random"
+ },
+ "B3-bridge-n135": {
+  "kind": "lower bound",
+  "lower_bound": 5.277457976062003,
+  "value": 10.7505500014816,
+  "how": "SOCP, clarabel",
+  "best_known_by": "IPOPT from infeasible"
+ },
+ "B3sym-cantilever-n132": {
+  "kind": "lower bound",
+  "lower_bound": 8.639621894539783,
+  "value": 22.23888670644509,
+  "how": "SOCP, clarabel",
+  "best_known_by": "IPOPT from infeasible"
+ },
+ "B3sym-bridge-n135": {
+  "kind": "lower bound",
+  "lower_bound": 5.277457976062151,
+  "value": 10.7505500014878,
+  "how": "SOCP, clarabel",
+  "best_known_by": "IPOPT from infeasible"
+ },
+ "C-simple-n1024": {
+  "kind": "none",
+  "lower_bound": null,
+  "value": null,
+  "how": ""
+ },
+ "C-clamped-n1024": {
+  "kind": "none",
+  "lower_bound": null,
+  "value": null,
+  "how": ""
+ },
+ "C-simple-n100": {
+  "kind": "none",
+  "lower_bound": null,
+  "value": 0.6059485423490698,
+  "how": "",
+  "best_known_by": "IPOPT from random8"
+ },
+ "C-clamped-n100": {
+  "kind": "none",
+  "lower_bound": null,
+  "value": 0.444898518656888,
+  "how": "",
+  "best_known_by": "IPOPT from random7"
+ },
+ "Cs-simple-n100": {
+  "kind": "none",
+  "lower_bound": null,
+  "value": 0.9885115816434209,
+  "how": "",
+  "best_known_by": "SLSQP from uniform"
+ },
+ "Cs-clamped-n100": {
+  "kind": "none",
+  "lower_bound": null,
+  "value": 0.5906934658550419,
+  "how": "",
+  "best_known_by": "SLSQP from infeasible"
+ },
+ "D-cantilever-n96": {
+  "kind": "none",
+  "lower_bound": null,
+  "value": 759.4064850395248,
+  "how": "",
+  "best_known_by": "IPOPT from random"
+ },
+ "D-propped-n96": {
+  "kind": "none",
+  "lower_bound": null,
+  "value": 444.0790965787813,
+  "how": "",
+  "best_known_by": "ALGENCAN from infeasible"
+ },
+ "Dr-cantilever-n96": {
+  "kind": "none",
+  "lower_bound": null,
+  "value": 761.174698024689,
+  "how": "",
+  "best_known_by": "IPOPT from infeasible"
+ },
+ "Dr-propped-n96": {
+  "kind": "none",
+  "lower_bound": null,
+  "value": 445.75914981864014,
+  "how": "",
+  "best_known_by": "IPOPT from uniform"
+ },
+ "B2-cantilever-n992": {
+  "kind": "lower bound",
+  "lower_bound": 8.48422195590615,
+  "value": null,
+  "how": "SOCP, clarabel"
+ },
+ "B2-bridge-n1000": {
+  "kind": "lower bound",
+  "lower_bound": 4.882199097839217,
+  "value": null,
+  "how": "SOCP, clarabel"
+ },
+ "B3-cantilever-n992": {
+  "kind": "lower bound",
+  "lower_bound": 8.48422195590615,
+  "value": null,
+  "how": "SOCP, clarabel"
+ },
+ "B3-bridge-n1000": {
+  "kind": "lower bound",
+  "lower_bound": 4.882199097839217,
+  "value": null,
+  "how": "SOCP, clarabel"
+ },
+ "D-cantilever-n960": {
+  "kind": "none",
+  "lower_bound": null,
+  "value": null,
+  "how": ""
+ },
+ "D-propped-n960": {
+  "kind": "none",
+  "lower_bound": null,
+  "value": null,
+  "how": ""
+ }
+}

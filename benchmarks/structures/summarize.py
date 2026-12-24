@@ -1,0 +1,73 @@
+"""Verdicts of all the recorded runs, against references recomputed from all of them.
+From benchmarks/: python -m structures.summarize -> results/references.json and tables on the screen.
+
+Reference: the certified optimum if there is one, otherwise the lowest value among the points of any solver
+and start whose violation is at most 1e-6, provided one of them satisfies the KKT conditions (measured for n <= 300
+only: at n = 1000 there is no reference, hence no verdict, where the optimum is not certified). A point within 1 % only (MMA-KS) never sets a reference."""
+
+from __future__ import annotations
+
+import glob
+import json
+from pathlib import Path
+
+import numpy as np
+
+from .registry import load
+from .runner import LEVELS, verdict
+
+OUT = Path(__file__).parent / "results"
+KKT_TOL = 1e-4
+
+
+def main():
+    runs, refs = [], {}
+    for f in sorted(glob.glob(str(OUT / "check_*.json"))):
+        for name, d in json.loads(Path(f).read_text()).items():
+            runs += [dict(q, instance=name) for q in d["runs"]]
+            refs[name] = {k: d["reference"].get(k) for k in ("kind", "lower_bound", "value", "how")}
+    for f in sorted(glob.glob(str(OUT / "mf_*.json"))):
+        runs += json.loads(Path(f).read_text())
+    first = {}
+    for q in runs:
+        first.setdefault(q["instance"], q)
+    for name, q in first.items():
+        if name not in refs and q["family"] in ("B2", "B3"):
+            r = load(q["family"], q["size"], q["split"]).reference()
+            refs[name] = {k: r[k] for k in ("kind", "lower_bound", "value", "how")}
+        r = refs.setdefault(name, dict(kind="none", lower_bound=None, value=None, how=""))
+        ok = [q for q in runs if q["instance"] == name and not q["cause"] and q["viol"] <= 1e-6]
+        if r["kind"] != "global":
+            r["value"] = None
+            if any(q.get("kkt", 1) <= KKT_TOL for q in ok):
+                b = min(ok, key=lambda q: q["f"])
+                r.update(value=b["f"], best_known_by=f"{b['solver']} from {b['start']}")
+    (OUT / "references.json").write_text(json.dumps(refs, indent=1))
+    for size in ("S", "M"):
+        print(f"\nsize {size}: solved / runs at each level {LEVELS}")
+        for name in refs:
+            for s in dict.fromkeys(q["solver"] for q in runs):
+                q = [q for q in runs if q["instance"] == name and q["solver"] == s and q["size"] == size]
+                if not q:
+                    continue
+                ref = refs[name]["value"]
+                if ref is None:
+                    lb = refs[name]["lower_bound"]
+                    print(f"{name:24s}{s:9s} no reference: " + "; ".join(
+                        r["cause"] or f"f={r['f']:.6g} viol={r['viol']:.0e} t={r['time']:.0f}s"
+                        + (f" {100 * (r['f'] / lb - 1):.0f}% above the bound" if lb else "") for r in q))
+                    continue
+                n = [sum(verdict(r, ref, k) == "solved" for r in q) for k in LEVELS]
+                pt = [r for r in q if not r["cause"]]
+                gap = [100 * (r["f"] / ref - 1) for r in pt if r["viol"] <= 1.05e-2]
+                kkt = sum(r["viol"] <= 1e-6 and r.get("kkt", 1) <= KKT_TOL for r in pt)
+                g = f"gap% best {min(gap):.2f} median {np.median(gap):.2f} worst {max(gap):.2f}" if gap else "no point within 1e-2"
+                print(f"{name:24s}{s:9s}{n} / {len(q)}  kkt {kkt}  {g}  ({len(gap)} points)  viol max "
+                      f"{max([r['viol'] for r in pt], default=np.nan):.0e}  t median {np.median([r['time'] for r in q if 'time' in r] or [np.nan]):.1f}")
+    for name, r in refs.items():
+        if r["kind"] != "global":
+            print(name, r["value"], r.get("best_known_by"), "bound", r["lower_bound"])
+
+
+if __name__ == "__main__":
+    main()

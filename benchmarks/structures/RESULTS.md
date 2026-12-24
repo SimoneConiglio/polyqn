@@ -5,41 +5,88 @@ sont indicatifs. Ce n'est pas une comparaison de solveurs.
 
 ## Tests
 
-78 tests passent en moins de 2 s : gradients, `J v` et `J' w` par pas complexe et différences centrées (toutes
+93 tests passent en 3 s : gradients, `J v` et `J' w` par pas complexe et différences centrées (toutes
 familles, deux configurations, formes explicite et cachée) ; optimum théorique 53 713,9 de Vanderplaats sans les
 bornes ; flèche comparée à la récurrence de son listing 3 ; équilibre et énergie des treillis ; Clarabel
 contre SCS ; plaque uniforme contre les séries de
 Timoshenko (1 %) ; caisson contre un modèle de poutre indépendant (moments et flèche).
 
-## Petite taille, solveurs tiers (`check.py`, 24 instances x 3 départs)
+## Petite taille, IPOPT et SLSQP (`check.py`, 24 instances)
 
-Niveau strict : violation 1e-6, écart 1e-3. Limite : 60 s.
+Trois départs, dix pour C et Cs. Limite : 60 s. Niveaux (violation, écart) : strict (1e-6, 1e-3), large (1e-4, 1e-2).
+Les références sont recalculées sur tous les essais, solveurs sans matrice compris (`summarize.py`).
 
-| Famille (6 essais par solveur) | IPOPT 3.11.9 | SLSQP (scipy) |
+| Famille | Essais | IPOPT 3.11.9, strict / large | SLSQP (scipy), strict / large |
+|---|---|---|---|
+| A1 | 6 | 6 / 6 | 4 / 5 |
+| A2 | 6 | 6 / 6 | 5 / 6 |
+| B1, B1v | 12 | 12 / 12 | 12 / 12 |
+| B2 | 6 | 3 / 3 ; console : 3 hors temps | 5 / 5 ; pont : 1 arrêt LSQ, violation 26 |
+| B2sym | 6 | 5 / 5 ; 1 hors temps | 6 / 6 |
+| B3, B3sym | 12 | 12 / 12 | 12 / 12 |
+| C | 20 | 2 / 4 | 0 / 0 |
+| Cs | 20 | 13 / 19 | 11 / 17 |
+| D, Dr | 12 | 12 / 12 | 12 / 12 |
+| **Total** | **100** | **71 / 79** | **67 / 75** |
+
+- A et B1 : optimum global retrouvé par les deux solveurs. SLSQP sur A rend parfois un point violé de 1e-6 à 2e-4.
+- B2, B3, D, Dr : même valeur pour tous les essais qui aboutissent.
+- **Correction** : la référence de C simple était 0,651914 ; elle est maintenant 0,605949, soit 7 % de moins. ALGENCAN
+  avait d'abord trouvé 0,616305, puis IPOPT 0,605949 avec les nouveaux départs. Les verdicts publiés avant sur C
+  étaient donc trop favorables.
+
+## Minima multiples de C et Cs (n = 100, dix départs)
+
+Un essai est compté « KKT » si la violation est au plus 1e-6 et le résidu KKT au plus 1e-4. Écarts à la meilleure
+valeur connue, sur les points violés de 1 % au plus. Second ordre non vérifié.
+
+| Instance | Solveur | KKT | Écart : meilleur / médian / pire |
+|---|---|---|---|
+| C simple | IPOPT | 9 / 10 | 0 / 8,1 / 15,8 % |
+| | SLSQP | 0 / 10 | 12,4 / 23,0 / 28,6 % |
+| | MMA-KS | 0 / 10 | 4,5 / 7,7 / 28,6 % |
+| | ALGENCAN | 3 / 10 | 1,7 / 12,5 / 29,3 % |
+| C encastrée | IPOPT | 8 / 10 | 0 / 1,5 / 88,0 % |
+| | SLSQP | 4 / 10 | 2,2 / 5,5 / 13,2 % |
+| | MMA-KS | 0 / 10 | 5,0 / 12,8 / 19,6 % |
+| | ALGENCAN | 1 / 10 | 2,1 / 7,6 / 17,3 % |
+| Cs simple | IPOPT | 9 / 10 | 0,00 / 0,00 / 0,15 % |
+| | SLSQP | 10 / 10 | 0,00 / 0,03 / 0,11 % |
+| | ALGENCAN | 0 / 10 | 0,10 / 0,15 / 0,26 % |
+| Cs encastrée | IPOPT | 9 / 10 | 0,08 / 0,12 / 2,4 % |
+| | SLSQP | 1 / 10 | 0,00 / 0,4 / 6,4 % |
+| | ALGENCAN | 0 / 10 | 0,02 / 2,5 / 6,7 % |
+
+- **C est fortement multimodal** : les 9 points KKT d'IPOPT sur la plaque simple ont 9 valeurs, de 0,606 à 0,702.
+  Le meilleur vient d'un seul départ sur dix : la référence peut encore baisser.
+- **Cs l'est beaucoup moins** : sur la plaque simple, les 19 points KKT d'IPOPT et SLSQP tiennent en 0,15 %.
+  Limiter la pente suffit presque à régulariser le problème à cette taille.
+- Sur C, un verdict à 1e-3 ou 1e-2 de la meilleure valeur connue mesure surtout la chance du départ.
+
+## Solveurs sans matrice, petite taille (`check_large.py S`)
+
+MMA-KS et ALGENCAN (SPEC, section 5). Au plus 15 blocs de 200 itérations, 240 s. Niveau à 1 % : violation 1e-2, écart 1e-2.
+
+| Famille | Essais | MMA-KS, strict / large / 1 % | ALGENCAN, strict / large / 1 % |
+|---|---|---|---|
+| B2 | 6 | 0 / 0 / 0 | 2 / 4 / 6 |
+| B3 | 6 | 0 / 0 / 0 | 3 / 5 / 5 |
+| C | 20 | 0 / 0 / 0 | 0 / 0 / 0 |
+| Cs | 20 | non applicable | 0 / 10 / 13 |
+| D | 6 | 0 / 2 / 6 | 6 / 6 / 6 |
+
+| Famille | MMA-KS : écart, violation max., temps | ALGENCAN : écart, violation max., temps |
 |---|---|---|
-| A1 | 6 | 4 ; 2 infaisables |
-| A2 | 6 | 5 ; 1 infaisable |
-| B1 | 6 | 6 |
-| B1v | 6 | 6 |
-| B2 | 3 ; 3 hors temps | 5 ; 1 infaisable |
-| B2sym | 5 ; 1 hors temps | 6 |
-| B3 | 6 | 6 |
-| B3sym | 6 | 6 |
-| C | 2 ; 4 écarts | 0 ; 5 infaisables, 1 écart |
-| Cs | 5 ; 1 écart | 4 ; 1 infaisable, 1 écart |
-| D | 6 | 6 |
-| Dr | 6 | 6 |
-| **Total** | **63 / 72** | **60 / 72** |
+| B2 | 2,4 à 16,3 % ; 1,0e-2 ; environ 1 s | 0 à 0,65 % ; 2,4e-4 ; 81 à 204 s |
+| B3 | 7,6 à 9,9 % ; 5,4e-3 ; environ 1 s | 0 à 1,4 % ; 1,6e-5 ; 49 à 240 s |
+| D | 0,10 à 0,25 % ; 2,1e-3 ; moins de 1 s | moins de 0,01 % ; 6,1e-7 ; 2 à 23 s |
 
-Au niveau large (1e-4, 1e-2) : 66 et 63.
-
-- A et B1 : optimum global retrouvé par les deux solveurs.
-- B2, B3 : les deux solveurs trouvent la même valeur, sauf B2 console où IPOPT ne finit jamais en 60 s.
-- C : plusieurs minima locaux, 5 % d'écart au plus entre points IPOPT quasi stationnaires. La référence est la
-  valeur d'IPOPT lui-même : ses succès sur C ne prouvent donc rien.
-- D, Dr : même valeur pour les deux solveurs et les trois départs, en environ 1 s au plus.
-- SLSQP, B2 pont, départ uniforme : arrêt de son sous-problème LSQ (« More than 3*n iterations »), violation 30.
-- SLSQP sur A : violations de 1e-6 à 2e-4 au point rendu.
+- **MMA-KS** rend vite un point admissible à 1 %, mais loin de l'optimum hors de D. Un essai de B2 pont atteint la limite de
+  15 blocs. 100 à 850 itérations, une factorisation chacune.
+- **ALGENCAN** s'arrête le plus souvent aux 15 blocs sans satisfaire son test : 5 essais sur 6 pour B2, 14 sur 20 pour
+  C, 20 sur 20 pour Cs. Il demande 40 000 à 195 000 factorisations sur B2 et B3.
+- À cette taille, IPOPT fait mieux que les deux, sauf sur B2 console, qu'il ne finit pas. SLSQP aussi, sauf sur C simple, où sa
+  médiane est la moins bonne des quatre.
 
 ## Références
 
@@ -50,7 +97,8 @@ Au niveau large (1e-4, 1e-2) : 66 et 63.
 | B1 pont, n = 135 / 9 925 | 0,466944 / 0,214530 | moins de 1e-8 |
 | B2 console / pont, n = 130 | 8,64200 / 5,28344 | 0,03 % / 0,11 % |
 | B3 console / pont, n = 130 | 14,0212 / 10,7506 | 62 % / 103 % |
-| C simple / encastrée, n = 100 | 0,651914 / 0,447025 | pas de borne |
+| C simple / encastrée, n = 100 | 0,605949 / 0,444899 | pas de borne |
+| Cs simple / encastrée, n = 100 | 0,988512 / 0,590693 | pas de borne |
 | D console / appuyé, n = 96 | 759,41 / 444,08 kg | pas de borne |
 | Dr console / appuyé, n = 96 | 761,17 / 445,76 kg | pas de borne |
 
@@ -75,8 +123,38 @@ Le SOCP prend 7 à 24 s à n proche de 10 000 (Clarabel, un fil).
 - B2 pont (n = 1 000, m = 6 018), SLSQP : même arrêt LSQ après 103 s, violation 27.
 - B3 pont (n = 1 000, m = 9 018), SLSQP : pas de point rendu en 240 s.
 - D (n = 960, m = 3 204) : aucun point rendu, par IPOPT en 60 s (console) et 100 s (appuyé), ni par SLSQP en 100 s.
-- **B2, B3, C et D n'ont donc encore été résolus par aucun solveur tiers à n = 1 000.** Les évaluations ne sont pas en
-  cause (0,2 à 11 ms) : ces deux solveurs manipulent une jacobienne pleine. Il faudra au moins un solveur tiers sans matrice.
+- Les évaluations ne sont pas en cause (0,2 à 11 ms) : ces deux solveurs manipulent une jacobienne pleine.
+
+## Solveurs sans matrice à n = 1 000 (`check_large.py M`, départ uniforme, 900 s)
+
+Violation : la plus grande, sur les contraintes d'origine. « Borne » : écart à la borne inférieure SOCP.
+
+| Instance | Solveur | f | Violation | Borne | Blocs | Itérations | Factorisations | Seconds membres | `J' w` | Temps |
+|---|---|---|---|---|---|---|---|---|---|---|
+| B2 console | MMA-KS | 13,7065 | 0 | 62 % | 6 | 910 | 911 | 5 462 | 1 820 | 4 s |
+| | ALGENCAN | 10,1994 | 2,6e-5 | 20 % | 15 | 2 800 | 235 045 | 1 331 102 | 430 518 | 577 s |
+| B2 pont | MMA-KS | 5,83989 | 0 | 20 % | 6 | 550 | 551 | 4 951 | 1 100 | 2 s |
+| | ALGENCAN | 5,99482 | 1,1e-6 | 23 % | 15 | 2 800 | 181 114 | 1 496 448 | 317 977 | 607 s |
+| B3 console | MMA-KS | 17,0694 | 6,3e-3 | 101 % | 3 | 600 | 601 | 4 801 | 1 800 | 2 s |
+| | ALGENCAN | 16,4246 | 3,9e-4 | 94 % | 15 | 2 800 | 196 789 | 1 092 646 | 349 548 | 497 s |
+| B3 pont | MMA-KS | 14,2904 | 4,8e-3 | 193 % | 4 | 800 | 801 | 9 601 | 2 400 | 3 s |
+| | ALGENCAN | 12,8135 | 1,9e-8 | 162 % | 11 | 2 000 | 252 702 | 2 174 176 | 472 043 | 900 s (limite) |
+| C simple | MMA-KS | 0,601115 | 2,4e-3 | – | 6 | 1 200 | 1 201 | 2 401 | 1 200 | 17 s |
+| | ALGENCAN | 1,00525 | 2,4e-4 | – | 4 | 600 | 54 313 | 153 192 | 98 880 | 900 s (limite) |
+| C encastrée | MMA-KS | 0,457684 | 7,7e-3 | – | 4 | 800 | 801 | 1 601 | 800 | 14 s |
+| | ALGENCAN | 0,674444 | 3,1e-5 | – | 6 | 1 000 | 47 255 | 130 972 | 83 722 | 900 s (limite) |
+| D console | MMA-KS | 768,453 | 9,0e-3 | – | 3 | 600 | – | – | 3 000 | 2 s |
+| | ALGENCAN | 784,754 | 2,4e-5 | – | 15 | 2 800 | – | – | 622 174 | 396 s |
+| D appuyé | MMA-KS | 607,045 | 8,1e-4 | – | 2 | 400 | – | – | 2 000 | 1 s |
+| | ALGENCAN | 614,817 | 3,4e-9 | – | 15 | 2 724 | – | – | 478 037 | 248 s |
+
+- **Aucune de ces huit instances n'est résolue**, et aucune n'a de référence : pas de verdict, seulement des points.
+- **ALGENCAN ne converge sur aucune** : 5 arrêts aux 15 blocs, 3 à la limite de temps. Ses valeurs sur C mesurent
+  surtout ce manque de temps.
+- **MMA-KS** satisfait son test d'arrêt (contraintes à 1 %) partout. Ce n'est pas un test d'optimalité.
+- MMA-KS a le plus petit objectif sur 5 instances sur 8 (B2 pont, C, D), mais avec une violation admise jusqu'à 1 %.
+  Cela peut compter sur D, où l'écart est de 1 à 2 %, pas expliquer celui de C.
+- Sur B2, la part de l'écart de 20 % due à la borne n'est pas connue à cette taille (0,03 à 0,11 % à n = 130).
 
 ## Limites connues
 
@@ -87,3 +165,7 @@ Le SOCP prend 7 à 24 s à n proche de 10 000 (Clarabel, un fil).
   borne et la résistance n'est pas active : flambement et flèche dimensionnent.
 - **C** : une plaque à épaisseur libre par élément n'a sans doute pas de limite quand on raffine (nervures) ;
   c'est connu pour la compliance, non mesuré ici. Cs, avec sa pente limitée, doit y remédier : à vérifier.
+- **Référence à n = 1 000** : aucune pour B2, B3, C et D hors borne. C'est le principal manque avant une comparaison.
+- **Comptes** : ceux d'IPOPT et SLSQP hors C et Cs datent d'avant le cache de trois états éléments finis ; leurs
+  factorisations ne sont pas comparables à celles des solveurs sans matrice. Les verdicts n'en dépendent pas.
+- **Dix départs** : les aléatoires s'écartent d'environ 30 % du départ uniforme ; un minimum plus éloigné peut leur échapper.

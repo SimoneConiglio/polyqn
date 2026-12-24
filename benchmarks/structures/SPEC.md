@@ -14,7 +14,7 @@ avec un optimum ou une borne de référence. Nom provisoire du paquet : `structu
 | `jvp(x, v)`, `vjp(x, w)` | `J v` et `J' w` ; `v`, `w` : un vecteur ou une matrice de colonnes |
 | `jac(x)` | la jacobienne, creuse si elle l'est ; `MemoryError` au-delà de 2 Go si elle est pleine |
 | `A_ub, b_ub, A_eq, b_eq` | lignes linéaires, toujours séparées des non linéaires |
-| `starts` | trois départs : `uniform` (admissible), `infeasible`, `random` (graine fixe) |
+| `starts` | `uniform` (admissible), `infeasible`, `random` (graine fixe) ; pour C et Cs, sept autres aléatoires (dix en tout) |
 | `meta` | famille, configuration, convexité, cas de charge, ddl, lignes linéaires, taille, répartition |
 | `reference()` | A et B : optimum global ou borne inférieure (`kind`), et comment elle est obtenue |
 | `counters` | factorisations, seconds membres, appels de chaque fonction |
@@ -103,12 +103,13 @@ s'il est ajouté (F), il ira en réglage.
 
 1. **Un processus par essai** (instance, départ, solveur), avec limites de temps et de mémoire, BLAS à un fil
    (`runner.py`).
-2. **Verdict recalculé** au point rendu, sans utiliser le message du solveur. Deux niveaux :
+2. **Verdict recalculé** au point rendu, sans utiliser le message du solveur, toujours sur les contraintes d'origine. Trois niveaux :
 
    | Niveau | Violation | Écart relatif à la référence |
    |---|---|---|
    | strict | 1e-6 | 1e-3 |
    | large | 1e-4 | 1e-2 |
+   | à 1 % | 1e-2 | 1e-2 |
 
 3. **Aucun cas retiré.** Un échec reste dans les résultats avec sa cause : `time`, `memory`, `crash`, `error`,
    `infeasible`, `gap`. C'est l'inverse de Rojas-Labanda et Stolpe (2015), qui retirent pour tous les cas trop
@@ -120,14 +121,42 @@ s'il est ajouté (F), il ira en réglage.
 6. **Optimalité** : résidu KKT avec les meilleurs multiplicateurs positifs, commun à tous (n de quelques centaines).
    Il est donné à côté du verdict sans y entrer.
 7. **Référence non certifiée** (B2, B3, C, D) : la meilleure valeur admissible de tous les solveurs et départs,
-   recalculée après la comparaison et publiée avec le nom du solveur qui l'a trouvée.
+   recalculée après la comparaison et publiée avec le nom du solveur qui l'a trouvée
+   (`results/references.json`). Il faut une violation d'au plus 1e-6, et qu'un des points admissibles satisfasse KKT ;
+   sinon, pas de référence et pas de verdict.
 8. **Réglages** : ceux par défaut de chaque solveur, plus au besoin un jeu fixé sur les cas de réglage. Écrits
    avant de lancer la validation.
+9. **Minima multiples** (C, Cs) : donner aussi, par solveur, la part d'essais arrivés à un point KKT admissible et la
+   distribution des valeurs, car l'écart à la meilleure valeur mélange la qualité du solveur et la chance du départ.
 
-## 5. Commandes (depuis `benchmarks/`)
+## 5. Solveurs sans matrice (`matrixfree.py`)
+
+Tous deux n'utilisent que `J' w`, jamais la jacobienne. Au plus 200 itérations par bloc et 15 blocs, sans limite globale.
+
+**MMA-KS**, protocole de la thèse : KS borne inférieure, P = 16, move 0,5, asyinit 0,5, un agrégat par type de contrainte.
+À la fin de chaque bloc, l'admissible de chaque type est corrigé par la vraie contrainte maximale, jusqu'à 1 %. Transposition :
+
+- Admissible corrigé seulement pour les types violés ou actifs : un type inactif verrait sinon le sien croître sans fin.
+- Flambement d'Euler (B3) : gardé sous forme de différence, l'admissible dépendant de x. La forme en rapport a
+  divergé avec presque tous les réglages essayés en réglage.
+- Pas de relaxation : x >= xmin > 0, il n'y a pas de singularité. Pas de continuation : aucun paramètre à continuer.
+- Asymptotes choisies sur les configurations de réglage, puis figées : asymax 0,003 (B), 0,03 (C, D).
+- Le sous-problème est celui de MMA, résolu par son dual (l'implémentation d'origine stagnait avec des asymptotes si proches).
+- Variables sans borne supérieure : borne artificielle à dix fois le départ uniforme.
+- Ne s'applique pas aux variantes à lignes linéaires (sym, Cs, Dr).
+
+**ALGENCAN 3.1.1** (Andreani, Birgin, Martinez, Schuverdt) : lagrangien augmenté, solveur interne GENCAN. Multiplicateurs mis
+à jour à chaque bloc. Tolérances 1e-6 (admissibilité) et 1e-5 (optimalité). Sa mise à l'échelle demande un adjoint
+par ligne : elle est coupée, et remplacée par des variables et un objectif divisés par leur valeur au départ uniforme.
+
+## 6. Commandes (depuis `benchmarks/`)
 
     pip install clarabel scs cyipopt        # cyipopt demande la bibliothèque IPOPT (coinor-libipopt-dev)
     export OPENBLAS_NUM_THREADS=1
     python -m pytest structures/test_structures.py
     python -m structures.check A1 A2        # solveurs tiers à petite taille ; --size M ou L : IPOPT, un départ
+    sh structures/build_algencan.sh DOSSIER  # compile ALGENCAN (GPL, sources hors du dépôt)
+    export ALGENCAN_LIB=DOSSIER/libalgencan.so
+    python -m structures.check_large S B2   # MMA-KS et ALGENCAN ; S ou M, puis les familles : plusieurs dizaines de minutes
+    python -m structures.summarize          # références et verdicts de tous les essais enregistrés
     python -m structures.cost               # coût d'une évaluation
