@@ -1,6 +1,6 @@
-"""Reference solutions of B2, B3, C and D at n = 1000, by IPOPT with means that no compared solver has.
+"""Reference solutions of B2, B3, C, Cs and D at n = 1000, by IPOPT with means that no compared solver has.
 
-- B2, B3, C: the displacements are variables too and equilibrium is a set of equality rows (SAND form). It has the
+- B2, B3, C, Cs: the displacements are variables too and equilibrium is a set of equality rows (SAND form). It has the
   same feasible designs and the same optimum, with sparse derivatives. Exact Hessian, all rows. Only the design x is
   kept from the result: its displacements are recomputed by the finite-element model;
 - D: the original form, with the exact Hessian of the Lagrangian. Only the rows that came within ``REACH`` of their
@@ -44,15 +44,25 @@ def hessian(p, x, w, of=1.0):
     return 0.5 * (H + H.T)
 
 
+def two_sided(p):
+    """The linear rows (A, lo, hi), the opposite rows a x <= b, -a x <= b' of Cs merged in one with two bounds."""
+    A, lo, hi = p.linear_rows()
+    h = A.shape[0] // 2
+    if h and A.shape[0] == 2 * h and abs(A[:h] + A[h:]).max() == 0 and np.all(np.isinf(lo)):
+        return A[:h], -hi[h:], hi[:h]
+    return A, lo, hi
+
+
 class Sand:
     """The finite-element problem in z = (x, u_1 / us, ..., u_L / us), for IPOPT. Rows: equilibrium of each load,
-    divided by the largest load; then the bars (stress as a two-sided row, Euler) or the elements (von Mises)."""
+    divided by the largest load; then the bars (stress as a two-sided row, Euler) or the elements (von Mises); then the
+    linear rows of the problem."""
 
     def __init__(self, p, x0):
         self.p, n, L, nd = p, p.n, p.L, p.nd
         p._state(x0)
         self.us, self.fs = np.abs(p.U).max(), np.abs(p.F).max()
-        self.truss = p.meta["family"] != "C"
+        self.truss = p.meta["family"] not in ("C", "Cs")
         self.z0 = np.r_[x0, p.U.T.ravel() / self.us]
         big = np.full(nd * L, np.inf)
         lo, up = -big, big.copy()
@@ -82,6 +92,10 @@ class Sand:
             jc += [np.arange(n), n + d]
             M += n
             cl, cu = np.full(n, -np.inf), np.zeros(n)
+        A, llo, lhi = two_sided(p)
+        self.A = A.tocoo()
+        jr.append(M + self.A.row), jc.append(self.A.col)
+        cl, cu = np.r_[cl, llo], np.r_[cu, lhi]
         self.jr, self.jc = np.concatenate(jr), np.concatenate(jc)
         self.lb, self.ub = np.r_[p.lb, lo], np.r_[p.ub, up]
         self.cl, self.cu = np.r_[np.zeros(nd * L), cl], np.r_[np.zeros(nd * L), cu]
@@ -127,6 +141,7 @@ class Sand:
                 out.append((-s - (p.kappa * x / p.len**2)[:, None]).T.ravel())
         else:
             out.append(x * self._vm(ue)[1] - 1.0)
+        out.append(self.A @ x)
         return np.concatenate(out)
 
     def jacobianstructure(self):
@@ -153,7 +168,7 @@ class Sand:
         else:
             _, v, dv = self._dv(ue)
             out += [v, (x[:, None] * dv)[self.e, self.a] * us]
-        return np.concatenate(out)
+        return np.concatenate(out + [self.A.data])
 
     def hessianstructure(self):
         return self.hr, self.hc
@@ -169,7 +184,7 @@ class Sand:
             return np.r_[np.zeros(p.n), np.concatenate([xu[self.e, self.a, j] for j in range(p.L)]) * us]
         from .plate import SLIM, VM
 
-        w = y[N:]
+        w = y[N:N + p.n]
         r, v, dv = self._dv(ue)
         C = ((w * x) / v)[:, None, None] * (VM - np.einsum("ei,ej->eij", r, r) / v[:, None, None] ** 2)
         S = p.S / SLIM
@@ -191,6 +206,8 @@ def sand(p, x0, seconds, tol=1e-8):
     for k, v in dict(tol=tol, max_iter=3000, print_level=0, sb="yes", mu_strategy="adaptive",
                      constr_viol_tol=1e-9, bound_relax_factor=1e-11).items():
         pb.add_option(k, v)
+    if p.meta["family"] == "Cs":
+        pb.add_option("mumps_pivot_order", 4)  # PORD: the automatic choice is ten times slower with the slope rows
     z, info = pb.solve(q.z0)
     x, msg = np.clip(z[:p.n], p.lb, p.ub), info["status_msg"]
     return x, dict(f=p.f(x), viol=p.violation(x), iterations=its, rows=[p.m],

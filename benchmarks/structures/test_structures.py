@@ -220,18 +220,25 @@ def test_row_types(fam):
         assert t[0][1] == 0 and t[-1][2] == p.m and all(a[2] == b[1] for a, b in zip(t, t[1:]))
 
 
-@pytest.mark.parametrize("family", ["B2", "B3", "C"])
+@pytest.mark.parametrize("family", ["B2", "B3", "C", "Cs", "B2sym"])
 @pytest.mark.parametrize("split", ["tuning", "validation"])
 def test_sand_form(family, split):
     """At the true displacements: equilibrium holds, the rows are those of the problem; derivatives by complex steps."""
-    from structures.reference_runs import Sand
+    from structures.reference_runs import Sand, two_sided
 
     p = load(family, "S", split)
     x = p.starts["random"]
     q = Sand(p, x)
     c, N = q.constraints(q.z0), p.nd * p.L
+    A, lo, hi = two_sided(p)
+    if family == "Cs":
+        y = x + 0.3 * np.random.default_rng(4).standard_normal(p.n)
+        assert np.isclose(np.max(p.A_ub @ y - p.b_ub), np.max(np.maximum(A @ y - hi, lo - A @ y)))
+    k = len(c) - A.shape[0]
+    assert np.allclose(c[k:], A @ x) and np.array_equal(q.cl[k:], lo) and np.array_equal(q.cu[k:], hi)
+    c_all, c = c, c[:k]
     assert np.abs(c[:N]).max() < 1e-9
-    if family == "C":
+    if family in ("C", "Cs"):
         assert np.allclose(c[N:], p.c(x), atol=1e-10)
     else:
         n = p.n * p.L
@@ -240,8 +247,8 @@ def test_sand_form(family, split):
         assert np.allclose(q.ub[p.n:][q.ub[p.n:] < np.inf] * q.us, p.ubar) and np.sum(q.ub < np.inf) == p.L**2
     rng = np.random.default_rng(3)
     z = q.z0 * rng.uniform(0.9, 1.1, len(q.z0))
-    d, y, h = rng.standard_normal(len(z)), rng.standard_normal(len(c)), 1e-20j
-    J = lambda z: sp.csr_matrix((q.jacobian(z), (q.jr, q.jc)), shape=(len(c), len(z)))
+    d, y, h = rng.standard_normal(len(z)), rng.standard_normal(len(c_all)), 1e-20j
+    J = lambda z: sp.csr_matrix((q.jacobian(z), (q.jr, q.jc)), shape=(len(c_all), len(z)))
     r = q.constraints(z + h * d).imag / 1e-20
     assert np.allclose(J(z) @ d, r, atol=1e-10 * np.abs(r).max())
     H = sp.csr_matrix((q.hessian(z, y, 1.0), (q.hr, q.hc)), shape=(len(z),) * 2)
