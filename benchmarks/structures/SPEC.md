@@ -124,12 +124,14 @@ s'il est ajouté (F), il ira en réglage.
    recalculée après la comparaison et publiée avec le nom du solveur qui l'a trouvée
    (`results/references.json`). Il faut une violation d'au plus 1e-6, et qu'un des points admissibles satisfasse KKT ;
    sinon, pas de référence et pas de verdict. À n = 1 000, ces valeurs viennent d'essais séparés (`reference_runs.py`) :
-   IPOPT avec hessien exact ; déplacements pris comme variables pour B2, B3 et C ; lignes ajoutées par étapes pour D ;
-   trois départs, dix pour C, plus les points finaux de MMA-KS, d'ALGENCAN et de HomeoQN. Le point est toujours jugé sur le problème
+   IPOPT avec hessien exact ; déplacements pris comme variables pour B2, B3, C et Cs ; lignes ajoutées par étapes pour D ;
+   trois départs, dix pour C et Cs, plus les points finaux de MMA-KS, d'ALGENCAN et de HomeoQN (et d'IPOPT L-BFGS pour C et Cs). Le point est toujours jugé sur le problème
    d'origine complet. Ces essais ne sont pas des concurrents : ils utilisent plus que l'interface.
 8. **Réglages** : ceux par défaut de chaque solveur, plus au besoin un jeu fixé sur les cas de réglage. Écrits
    avant de lancer la validation.
-9. **Minima multiples** (C, Cs) : donner aussi, par solveur, la part d'essais arrivés à un point KKT admissible et la
+9. **Plaque** : les verdicts portent sur Cs, pas sur C (décision du responsable du banc). C sert à étudier les minima multiples.
+   MMA-KS, qui ne traite pas ici les lignes linéaires, n'a pas de verdict sur Cs : « non applicable », pas un échec.
+10. **Minima multiples** (C, Cs) : donner aussi, par solveur, la part d'essais arrivés à un point KKT admissible et la
    distribution des valeurs, car l'écart à la meilleure valeur mélange la qualité du solveur et la chance du départ.
 
 ## 5. Solveurs sans matrice (`matrixfree.py`)
@@ -166,7 +168,19 @@ Interface sans matrice (`c`, `jvp`, `vjp`, `is_eq`), problème donné sans mise 
 tol = 1e-7 (celui du L-bracket), ctol = 1e-6 (niveau strict), pas d'arrêt « stall », pas de limite d'évaluations. À la
 limite de temps, l'itéré courant est rendu, comme pour MMA-KS et ALGENCAN.
 
-## 7. Commandes (depuis `benchmarks/`)
+## 7. IPOPT L-BFGS (`ipopt_lbfgs.py`)
+
+Concurrent généraliste avec les mêmes informations que HomeoQN : forme d'origine, dérivées premières seulement.
+
+- IPOPT 3.11.9, solveur linéaire MUMPS (celui des références). Hessien L-BFGS, mémoire 10 ; tol = 1e-7, constr_viol_tol = 1e-6 ; pas de
+  limite d'itérations ; toutes les autres options par défaut. Rien n'a été réglé.
+- Jacobienne complète à chaque itéré, par blocs de 256 directions, directe ou adjointe selon la moins chère ; ses seconds membres
+  sont comptés. Les coefficients toujours nuls ne sont pas transmis (D n'a que des blocs) ; c'est contrôlé à chaque appel.
+- IPOPT ne s'interrompt pas pendant une factorisation : il tourne dans un processus à part, arrêté net à la limite. Le verdict porte
+  sur le dernier itéré ; le meilleur point admissible rencontré est donné à part.
+- Limite de mémoire : 14 Go d'adresses (3 pour les autres), car MUMPS en réserve 10 et en utilise 1,4.
+
+## 8. Commandes (depuis `benchmarks/`)
 
     pip install clarabel scs cyipopt        # cyipopt demande la bibliothèque IPOPT (coinor-libipopt-dev)
     export OPENBLAS_NUM_THREADS=1
@@ -176,6 +190,7 @@ limite de temps, l'itéré courant est rendu, comme pour MMA-KS et ALGENCAN.
     export ALGENCAN_LIB=DOSSIER/libalgencan.so
     python -m structures.check_large S B2   # MMA-KS et ALGENCAN ; S ou M, puis les familles : plusieurs dizaines de minutes
     python -m structures.check_homeo S B2   # HomeoQN, deux versions ; B2:tuning pour une seule configuration
+    python -m structures.check_homeo ipopt M B2   # IPOPT L-BFGS
     python -m structures.add_kkt results/hq_B2_tuning_M.json   # résidu KKT à n = 1 000
     python -m structures.reference_runs B2 tuning 600 uniform random   # références à n = 1 000 : 600 s par départ au plus
     python -m structures.summarize          # références et verdicts de tous les essais enregistrés

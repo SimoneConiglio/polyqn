@@ -26,7 +26,8 @@ def main():
         for name, d in json.loads(Path(f).read_text()).items():
             runs += [dict(q, instance=name) for q in d["runs"]]
             refs[name] = {k: d["reference"].get(k) for k in ("kind", "lower_bound", "value", "how")}
-    for f in sorted(glob.glob(str(OUT / "mf_*.json")) + glob.glob(str(OUT / "hq_*.json"))):
+    for f in sorted(glob.glob(str(OUT / "mf_*.json")) + glob.glob(str(OUT / "hq_*.json"))
+                    + glob.glob(str(OUT / "ip_*.json"))):
         runs += json.loads(Path(f).read_text())
     for f in sorted(glob.glob(str(OUT / "ref_*.json"))):
         runs += [dict(q, cause="", kkt=1.0 if q["kkt"] is None else q["kkt"]) for q in json.loads(Path(f).read_text())]
