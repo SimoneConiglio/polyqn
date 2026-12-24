@@ -123,7 +123,10 @@ s'il est ajouté (F), il ira en réglage.
 7. **Référence non certifiée** (B2, B3, C, D) : la meilleure valeur admissible de tous les solveurs et départs,
    recalculée après la comparaison et publiée avec le nom du solveur qui l'a trouvée
    (`results/references.json`). Il faut une violation d'au plus 1e-6, et qu'un des points admissibles satisfasse KKT ;
-   sinon, pas de référence et pas de verdict.
+   sinon, pas de référence et pas de verdict. À n = 1 000, ces valeurs viennent d'essais séparés (`reference_runs.py`) :
+   IPOPT avec hessien exact ; déplacements pris comme variables pour B2, B3 et C ; lignes ajoutées par étapes pour D ;
+   cinq départs, douze pour C, dont les points finaux de MMA-KS et d'ALGENCAN. Le point est toujours jugé sur le problème
+   d'origine complet. Ces essais ne sont pas des concurrents : ils utilisent plus que l'interface.
 8. **Réglages** : ceux par défaut de chaque solveur, plus au besoin un jeu fixé sur les cas de réglage. Écrits
    avant de lancer la validation.
 9. **Minima multiples** (C, Cs) : donner aussi, par solveur, la part d'essais arrivés à un point KKT admissible et la
@@ -158,5 +161,6 @@ par ligne : elle est coupée, et remplacée par des variables et un objectif div
     sh structures/build_algencan.sh DOSSIER  # compile ALGENCAN (GPL, sources hors du dépôt)
     export ALGENCAN_LIB=DOSSIER/libalgencan.so
     python -m structures.check_large S B2   # MMA-KS et ALGENCAN ; S ou M, puis les familles : plusieurs dizaines de minutes
+    python -m structures.reference_runs B2 tuning 600 uniform random   # références à n = 1 000 : 600 s par départ au plus
     python -m structures.summarize          # références et verdicts de tous les essais enregistrés
     python -m structures.cost               # coût d'une évaluation

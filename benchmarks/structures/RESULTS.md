@@ -5,7 +5,7 @@ sont indicatifs. Ce n'est pas une comparaison de solveurs.
 
 ## Tests
 
-93 tests passent en 3 s : gradients, `J v` et `J' w` par pas complexe et différences centrées (toutes
+99 tests passent en 3 s : gradients, `J v` et `J' w` par pas complexe et différences centrées (toutes
 familles, deux configurations, formes explicite et cachée) ; optimum théorique 53 713,9 de Vanderplaats sans les
 bornes ; flèche comparée à la récurrence de son listing 3 ; équilibre et énergie des treillis ; Clarabel
 contre SCS ; plaque uniforme contre les séries de
@@ -99,6 +99,7 @@ MMA-KS et ALGENCAN (SPEC, section 5). Au plus 15 blocs de 200 itérations, 240 s
 | B3 console / pont, n = 130 | 14,0212 / 10,7506 | 62 % / 103 % |
 | C simple / encastrée, n = 100 | 0,605949 / 0,444899 | pas de borne |
 | Cs simple / encastrée, n = 100 | 0,988512 / 0,590693 | pas de borne |
+| B2, B3, C, D, n = 1 000 | voir plus bas | |
 | D console / appuyé, n = 96 | 759,41 / 444,08 kg | pas de borne |
 | Dr console / appuyé, n = 96 | 761,17 / 445,76 kg | pas de borne |
 
@@ -148,13 +149,52 @@ Violation : la plus grande, sur les contraintes d'origine. « Borne » : écart 
 | D appuyé | MMA-KS | 607,045 | 8,1e-4 | – | 2 | 400 | – | – | 2 000 | 1 s |
 | | ALGENCAN | 614,817 | 3,4e-9 | – | 15 | 2 724 | – | – | 478 037 | 248 s |
 
-- **Aucune de ces huit instances n'est résolue**, et aucune n'a de référence : pas de verdict, seulement des points.
-- **ALGENCAN ne converge sur aucune** : 5 arrêts aux 15 blocs, 3 à la limite de temps. Ses valeurs sur C mesurent
-  surtout ce manque de temps.
+- **ALGENCAN ne converge sur aucune** : 5 arrêts aux 15 blocs, 3 à la limite de temps.
 - **MMA-KS** satisfait son test d'arrêt (contraintes à 1 %) partout. Ce n'est pas un test d'optimalité.
-- MMA-KS a le plus petit objectif sur 5 instances sur 8 (B2 pont, C, D), mais avec une violation admise jusqu'à 1 %.
-  Cela peut compter sur D, où l'écart est de 1 à 2 %, pas expliquer celui de C.
-- Sur B2, la part de l'écart de 20 % due à la borne n'est pas connue à cette taille (0,03 à 0,11 % à n = 130).
+
+## Références à n = 1 000 (`reference_runs.py`)
+
+IPOPT avec des moyens que les solveurs comparés n'ont pas : hessien exact et, pour B2, B3 et C, déplacements pris comme
+variables (forme SAND, creuse). Limite par départ : 600 s (B2, B3, C), 1 200 s (D). Un essai est convergé si, sur le problème
+d'origine et toutes ses lignes, la violation est au plus 1e-6 et le résidu KKT au plus 1e-4.
+
+| Instance | Meilleure valeur | Violation | KKT | Départ | Convergés | Valeurs KKT | Borne | Temps par départ |
+|---|---|---|---|---|---|---|---|---|
+| B2 console | 8,57109 | 9e-10 | 3e-8 | tous | 5 / 5 | une seule | 8,48422 (+1,0 %) | 1 à 5 s |
+| B2 pont | 5,12368 | 2e-11 | 3e-8 | tous | 5 / 5 | une seule | 4,88220 (+4,9 %) | 2 à 5 s |
+| B3 console | 14,6095 | 2e-10 | 1e-8 | 4 sur 5 | 5 / 5 | 14,6095 et 14,6174 | lâche (+72 %) | 13 à 35 s |
+| B3 pont | 11,4664 | 6e-10 | 3e-7 | infeasible | 5 / 5 | 11,4664 et 11,4712 | lâche (+135 %) | 40 à 98 s |
+| C simple | 0,570234 | 0 | 5e-6 | MMA-KS | 12 / 12 | 0,5702 à 0,6026 | – | 15 à 146 s |
+| C encastrée | 0,376297 | 0 | 7e-6 | random3 | 12 / 12 | 0,3763 à 0,4299 | – | 20 à 95 s |
+| D console | 763,547 | 1e-8 | 6e-10 | 4 sur 5 | 4 / 5 | une seule | – | 98 à 227 s |
+| D appuyé | 603,504 | 1e-8 | 3e-10 | tous | 5 / 5 | une seule | – | 88 à 695 s |
+
+- 53 essais sur 54 convergent. **Échec** : D console, départ `infeasible`, limite de temps, violation 7,5e-3.
+- Ce sont des « meilleures valeurs connues », pas des optimums globaux. Seule B2 est encadrée de près par une borne.
+- B3 a au moins deux points KKT, à 0,05 % l'un de l'autre.
+- **C : 12 départs, 12 valeurs différentes** sur chaque plaque ; dispersion de 5,7 % (simple) et 14 % (encastrée). La
+  référence peut encore baisser. Sur C, IPOPT s'arrête à sa tolérance « acceptable » ; c'est le résidu KKT recalculé qui compte.
+- Provenance : deux départs par instance sont les points finaux de MMA-KS et d'ALGENCAN. Seule la référence de C simple en
+  dépend : sans eux elle serait 0,570811 (+0,1 %), et les verdicts ne changeraient pas.
+
+## Verdicts à n = 1 000 (essais déjà enregistrés, non relancés)
+
+| Instance | MMA-KS : écart, violation, strict / large / 1 % | ALGENCAN : écart, violation, strict / large / 1 % |
+|---|---|---|
+| B2 console | 59,9 % ; 0 ; non / non / non | 19,0 % ; 2,6e-5 ; non / non / non |
+| B2 pont | 14,0 % ; 0 ; non / non / non | 17,0 % ; 1,1e-6 ; non / non / non |
+| B3 console | 16,8 % ; 6,3e-3 ; non / non / non | 12,4 % ; 3,9e-4 ; non / non / non |
+| B3 pont | 24,6 % ; 4,8e-3 ; non / non / non | 11,7 % ; 1,9e-8 ; non / non / non |
+| C simple | 5,4 % ; 2,4e-3 ; non / non / non | 76,3 % ; 2,4e-4 ; non / non / non |
+| C encastrée | 21,6 % ; 7,7e-3 ; non / non / non | 79,2 % ; 3,1e-5 ; non / non / non |
+| D console | 0,64 % ; 9,0e-3 ; non / non / **oui** | 2,8 % ; 2,4e-5 ; non / non / non |
+| D appuyé | 0,59 % ; 8,1e-4 ; non / non / **oui** | 1,9 % ; 3,4e-9 ; non / non / non |
+| **Total** | **0 / 0 / 2 sur 8** | **0 / 0 / 0 sur 8** |
+
+- Un seul départ par instance : ces verdicts ne mesurent pas la dispersion des solveurs.
+- Sur B2, l'écart de MMA-KS et d'ALGENCAN à la borne venait surtout d'eux : la borne est à 1,0 et 4,9 % de la référence.
+- Les temps des références ne se comparent pas à ceux des solveurs sans matrice : elles utilisent des dérivées secondes et la
+  matrice de rigidité elle-même, que l'interface du banc ne donne pas.
 
 ## Limites connues
 
@@ -165,7 +205,9 @@ Violation : la plus grande, sur les contraintes d'origine. « Borne » : écart 
   borne et la résistance n'est pas active : flambement et flèche dimensionnent.
 - **C** : une plaque à épaisseur libre par élément n'a sans doute pas de limite quand on raffine (nervures) ;
   c'est connu pour la compliance, non mesuré ici. Cs, avec sa pente limitée, doit y remédier : à vérifier.
-- **Référence à n = 1 000** : aucune pour B2, B3, C et D hors borne. C'est le principal manque avant une comparaison.
+- **Référence à n = 1 000** : aucune pour Cs, Dr et les variantes sym, non essayées.
+- **C change avec le maillage** : la référence passe de 0,606 à 0,570 (simple) et de 0,445 à 0,376 (encastrée) entre n = 100 et 1 024.
+  C'est compatible avec l'absence de limite supposée ci-dessus, sans la prouver.
 - **Comptes** : ceux d'IPOPT et SLSQP hors C et Cs datent d'avant le cache de trois états éléments finis ; leurs
   factorisations ne sont pas comparables à celles des solveurs sans matrice. Les verdicts n'en dépendent pas.
 - **Dix départs** : les aléatoires s'écartent d'environ 30 % du départ uniforme ; un minimum plus éloigné peut leur échapper.

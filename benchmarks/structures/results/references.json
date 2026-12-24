@@ -124,159 +124,470 @@
   "lower_bound": 8.639621894557797,
   "value": 8.64199556167073,
   "how": "SOCP, clarabel",
-  "best_known_by": "SLSQP from uniform"
+  "best_known_by": "SLSQP from uniform",
+  "violation": 1.8921442190844573e-10,
+  "kkt": 1.2761211881205668e-06,
+  "kkt_points": 3,
+  "kkt_values": [
+   8.641996,
+   8.641996,
+   8.641996
+  ]
  },
  "B2-bridge-n135": {
   "kind": "lower bound",
   "lower_bound": 5.277457976062003,
   "value": 5.283436179225594,
   "how": "SOCP, clarabel",
-  "best_known_by": "SLSQP from infeasible"
+  "best_known_by": "SLSQP from infeasible",
+  "violation": 4.635558603638401e-11,
+  "kkt": 1.934702954176082e-06,
+  "kkt_points": 5,
+  "kkt_values": [
+   5.283436,
+   5.283436,
+   5.283436,
+   5.283436,
+   5.283436
+  ]
  },
  "B2sym-cantilever-n132": {
   "kind": "lower bound",
   "lower_bound": 8.639621894539783,
   "value": 8.641995562138014,
   "how": "SOCP, clarabel",
-  "best_known_by": "SLSQP from infeasible"
+  "best_known_by": "SLSQP from infeasible",
+  "violation": 3.5620395522073522e-12,
+  "kkt": 1.3142296873618488e-07,
+  "kkt_points": 5,
+  "kkt_values": [
+   8.641996,
+   8.641996,
+   8.641996,
+   8.641996,
+   8.641996
+  ]
  },
  "B2sym-bridge-n135": {
   "kind": "lower bound",
   "lower_bound": 5.277457976062151,
   "value": 5.283436179174432,
   "how": "SOCP, clarabel",
-  "best_known_by": "SLSQP from infeasible"
+  "best_known_by": "SLSQP from infeasible",
+  "violation": 3.838707129943941e-11,
+  "kkt": 2.682973471501704e-06,
+  "kkt_points": 6,
+  "kkt_values": [
+   5.283436,
+   5.283436,
+   5.283436,
+   5.283436,
+   5.283436,
+   5.283436
+  ]
  },
  "B3-cantilever-n132": {
   "kind": "lower bound",
   "lower_bound": 8.639621894557797,
   "value": 14.02123262694345,
   "how": "SOCP, clarabel",
-  "best_known_by": "IPOPT from random"
+  "best_known_by": "IPOPT from random",
+  "violation": 1.848769542308823e-07,
+  "kkt": 1.4182525276257698e-06,
+  "kkt_points": 7,
+  "kkt_values": [
+   14.02123,
+   14.02123,
+   14.02123,
+   14.02123,
+   14.02123,
+   14.02149,
+   14.0601
+  ]
  },
  "B3-bridge-n135": {
   "kind": "lower bound",
   "lower_bound": 5.277457976062003,
   "value": 10.7505500014816,
   "how": "SOCP, clarabel",
-  "best_known_by": "IPOPT from infeasible"
+  "best_known_by": "IPOPT from infeasible",
+  "violation": 2.4577691748461916e-07,
+  "kkt": 1.2594745925423132e-06,
+  "kkt_points": 8,
+  "kkt_values": [
+   10.75055,
+   10.75055,
+   10.75055,
+   10.75055,
+   10.75055,
+   10.75055,
+   10.75055,
+   10.75055
+  ]
  },
  "B3sym-cantilever-n132": {
   "kind": "lower bound",
   "lower_bound": 8.639621894539783,
   "value": 22.23888670644509,
   "how": "SOCP, clarabel",
-  "best_known_by": "IPOPT from infeasible"
+  "best_known_by": "IPOPT from infeasible",
+  "violation": 1.0071158851321371e-08,
+  "kkt": 9.104510600987936e-08,
+  "kkt_points": 6,
+  "kkt_values": [
+   22.23889,
+   22.23889,
+   22.23889,
+   22.23889,
+   22.23889,
+   22.23889
+  ]
  },
  "B3sym-bridge-n135": {
   "kind": "lower bound",
   "lower_bound": 5.277457976062151,
   "value": 10.7505500014878,
   "how": "SOCP, clarabel",
-  "best_known_by": "IPOPT from infeasible"
+  "best_known_by": "IPOPT from infeasible",
+  "violation": 2.4577670793002326e-07,
+  "kkt": 1.2594744288333199e-06,
+  "kkt_points": 6,
+  "kkt_values": [
+   10.75055,
+   10.75055,
+   10.75055,
+   10.75055,
+   10.75055,
+   10.75055
+  ]
  },
  "C-simple-n1024": {
   "kind": "none",
   "lower_bound": null,
-  "value": null,
-  "how": ""
+  "value": 0.5702339011574126,
+  "how": "",
+  "best_known_by": "IPOPT, SAND from MMA-KS",
+  "violation": 0.0,
+  "kkt": 4.7962469303085e-06,
+  "kkt_points": 12,
+  "kkt_values": [
+   0.5702339,
+   0.5708113,
+   0.5748798,
+   0.5788758,
+   0.5889182,
+   0.5890446,
+   0.5938117,
+   0.5955963,
+   0.5962258,
+   0.5972852,
+   0.6019575,
+   0.6026359
+  ]
  },
  "C-clamped-n1024": {
   "kind": "none",
   "lower_bound": null,
-  "value": null,
-  "how": ""
+  "value": 0.3762967545294024,
+  "how": "",
+  "best_known_by": "IPOPT, SAND from random3",
+  "violation": 0.0,
+  "kkt": 7.170687090773953e-06,
+  "kkt_points": 12,
+  "kkt_values": [
+   0.3762968,
+   0.376577,
+   0.3792314,
+   0.3793777,
+   0.3845931,
+   0.3858704,
+   0.3873027,
+   0.3873231,
+   0.3878538,
+   0.3890355,
+   0.3990889,
+   0.4299052
+  ]
  },
  "C-simple-n100": {
   "kind": "none",
   "lower_bound": null,
   "value": 0.6059485423490698,
   "how": "",
-  "best_known_by": "IPOPT from random8"
+  "best_known_by": "IPOPT from random8",
+  "violation": 2.971522050643216e-08,
+  "kkt": 2.5645848428984417e-08,
+  "kkt_points": 12,
+  "kkt_values": [
+   0.6059485,
+   0.6134794,
+   0.6140448,
+   0.6163051,
+   0.6262948,
+   0.6388515,
+   0.6519142,
+   0.6578889,
+   0.6865143,
+   0.6963732,
+   0.7019595,
+   0.749024
+  ]
  },
  "C-clamped-n100": {
   "kind": "none",
   "lower_bound": null,
   "value": 0.444898518656888,
   "how": "",
-  "best_known_by": "IPOPT from random7"
+  "best_known_by": "IPOPT from random7",
+  "violation": 1.2040936914203826e-08,
+  "kkt": 8.306377433342161e-07,
+  "kkt_points": 13,
+  "kkt_values": [
+   0.4448985,
+   0.4470252,
+   0.4486527,
+   0.4494985,
+   0.4508806,
+   0.4525969,
+   0.4557429,
+   0.4580464,
+   0.4666037,
+   0.4678567,
+   0.4704006,
+   0.4799273,
+   0.5038075
+  ]
  },
  "Cs-simple-n100": {
   "kind": "none",
   "lower_bound": null,
   "value": 0.9885115816434209,
   "how": "",
-  "best_known_by": "SLSQP from uniform"
+  "best_known_by": "SLSQP from uniform",
+  "violation": 4.9185100436943685e-12,
+  "kkt": 2.9953673714178504e-12,
+  "kkt_points": 19,
+  "kkt_values": [
+   0.9885116,
+   0.9885116,
+   0.9885116,
+   0.988512,
+   0.9885123,
+   0.9885125,
+   0.9885602,
+   0.9885612,
+   0.9885615,
+   0.9885645,
+   0.988794,
+   0.9888298,
+   0.9888418,
+   0.9888897,
+   0.9889221,
+   0.9890639,
+   0.9893143,
+   0.9896469,
+   0.9900157
+  ]
  },
  "Cs-clamped-n100": {
   "kind": "none",
   "lower_bound": null,
   "value": 0.5906934658550419,
   "how": "",
-  "best_known_by": "SLSQP from infeasible"
+  "best_known_by": "SLSQP from infeasible",
+  "violation": 9.158673819342766e-12,
+  "kkt": 2.5034038849923513e-05,
+  "kkt_points": 10,
+  "kkt_values": [
+   0.5906935,
+   0.5911813,
+   0.5911813,
+   0.5911813,
+   0.5912036,
+   0.5913951,
+   0.5913951,
+   0.5913951,
+   0.5913965,
+   0.6051263
+  ]
  },
  "D-cantilever-n96": {
   "kind": "none",
   "lower_bound": null,
   "value": 759.4064850395248,
   "how": "",
-  "best_known_by": "IPOPT from random"
+  "best_known_by": "IPOPT from random",
+  "violation": 1.005707650492127e-08,
+  "kkt": 3.2025291307746784e-09,
+  "kkt_points": 9,
+  "kkt_values": [
+   759.4065,
+   759.4065,
+   759.4065,
+   759.4065,
+   759.4065,
+   759.4065,
+   759.4065,
+   759.4065,
+   759.4067
+  ]
  },
  "D-propped-n96": {
   "kind": "none",
   "lower_bound": null,
   "value": 444.0790965787813,
   "how": "",
-  "best_known_by": "ALGENCAN from infeasible"
+  "best_known_by": "ALGENCAN from infeasible",
+  "violation": 6.107380887687697e-07,
+  "kkt": 7.319106089446052e-09,
+  "kkt_points": 9,
+  "kkt_values": [
+   444.0791,
+   444.0792,
+   444.0792,
+   444.0792,
+   444.0792,
+   444.0792,
+   444.0792,
+   444.0792,
+   444.0793
+  ]
  },
  "Dr-cantilever-n96": {
   "kind": "none",
   "lower_bound": null,
   "value": 761.174698024689,
   "how": "",
-  "best_known_by": "IPOPT from infeasible"
+  "best_known_by": "IPOPT from infeasible",
+  "violation": 9.998871064453851e-09,
+  "kkt": 1.4738892762516942e-09,
+  "kkt_points": 6,
+  "kkt_values": [
+   761.1747,
+   761.1747,
+   761.1747,
+   761.1747,
+   761.1747,
+   761.1747
+  ]
  },
  "Dr-propped-n96": {
   "kind": "none",
   "lower_bound": null,
   "value": 445.75914981864014,
   "how": "",
-  "best_known_by": "IPOPT from uniform"
+  "best_known_by": "IPOPT from uniform",
+  "violation": 9.997931371685809e-09,
+  "kkt": 8.881784197001252e-16,
+  "kkt_points": 6,
+  "kkt_values": [
+   445.7591,
+   445.7591,
+   445.7591,
+   445.7592,
+   445.7592,
+   445.7592
+  ]
  },
  "B2-cantilever-n992": {
   "kind": "lower bound",
   "lower_bound": 8.48422195590615,
-  "value": null,
-  "how": "SOCP, clarabel"
+  "value": 8.571091279813311,
+  "how": "SOCP, clarabel",
+  "best_known_by": "IPOPT, SAND from ALGENCAN",
+  "violation": 8.779275084691562e-10,
+  "kkt": 2.5607857405142454e-08,
+  "kkt_points": 5,
+  "kkt_values": [
+   8.571091,
+   8.571091,
+   8.571091,
+   8.571091,
+   8.571091
+  ]
  },
  "B2-bridge-n1000": {
   "kind": "lower bound",
   "lower_bound": 4.882199097839217,
-  "value": null,
-  "how": "SOCP, clarabel"
+  "value": 5.123679663099234,
+  "how": "SOCP, clarabel",
+  "best_known_by": "IPOPT, SAND from MMA-KS",
+  "violation": 1.971089957919503e-11,
+  "kkt": 3.1164508196290797e-08,
+  "kkt_points": 5,
+  "kkt_values": [
+   5.12368,
+   5.12368,
+   5.12368,
+   5.12368,
+   5.12368
+  ]
  },
  "B3-cantilever-n992": {
   "kind": "lower bound",
   "lower_bound": 8.48422195590615,
-  "value": null,
-  "how": "SOCP, clarabel"
+  "value": 14.60953796653217,
+  "how": "SOCP, clarabel",
+  "best_known_by": "IPOPT, SAND from infeasible",
+  "violation": 1.556727498644439e-10,
+  "kkt": 1.478010810145157e-08,
+  "kkt_points": 5,
+  "kkt_values": [
+   14.60954,
+   14.60954,
+   14.60954,
+   14.60954,
+   14.6174
+  ]
  },
  "B3-bridge-n1000": {
   "kind": "lower bound",
   "lower_bound": 4.882199097839217,
-  "value": null,
-  "how": "SOCP, clarabel"
+  "value": 11.46640509305407,
+  "how": "SOCP, clarabel",
+  "best_known_by": "IPOPT, SAND from infeasible",
+  "violation": 5.656126678132978e-10,
+  "kkt": 2.8146208286877e-07,
+  "kkt_points": 5,
+  "kkt_values": [
+   11.46641,
+   11.47125,
+   11.47125,
+   11.47125,
+   11.47125
+  ]
  },
  "D-cantilever-n960": {
   "kind": "none",
   "lower_bound": null,
-  "value": null,
-  "how": ""
+  "value": 763.5465618342489,
+  "how": "",
+  "best_known_by": "IPOPT, exact Hessian from MMA-KS",
+  "violation": 1.0082063850447298e-08,
+  "kkt": 5.645405213547853e-10,
+  "kkt_points": 4,
+  "kkt_values": [
+   763.5466,
+   763.5466,
+   763.5466,
+   763.5466
+  ]
  },
  "D-propped-n960": {
   "kind": "none",
   "lower_bound": null,
-  "value": null,
-  "how": ""
+  "value": 603.5035183787438,
+  "how": "",
+  "best_known_by": "IPOPT, exact Hessian from infeasible",
+  "violation": 1.0125037031016859e-08,
+  "kkt": 3.019081973118904e-10,
+  "kkt_points": 5,
+  "kkt_values": [
+   603.5035,
+   603.5035,
+   603.5035,
+   603.5035,
+   603.5035
+  ]
  }
 }
