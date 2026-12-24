@@ -72,6 +72,32 @@ class Adapter:
         return self.p.vjp(x, w)
 
 
+def solver_commit():
+    """Last commit that changed research/ or src/, "+" if they hold uncommitted changes."""
+    git = ["git", "-C", str(ROOT)]
+    h = subprocess.run(git + ["log", "-1", "--no-merges", "--format=%h", "--", "research", "src"], capture_output=True, text=True).stdout.strip()
+    return h + ("+" if subprocess.run(git + ["status", "--porcelain", "--", "research", "src"], capture_output=True, text=True).stdout.strip() else "")
+
+
+def count_split():
+    """Counts the QPs whose sparse rows are kept sparse (7c4aff7); only observes. [QPs seen by the test, kept sparse]"""
+    from polyqn import _dual
+
+    if not Path(_dual.__file__).is_relative_to(ROOT / "src"):
+        raise RuntimeError(f"polyqn loaded from {_dual.__file__}, not from this repository")
+    n, inner = [0, 0], getattr(_dual._split_rows, "inner", _dual._split_rows)
+
+    def seen(*a, **k):
+        out = inner(*a, **k)
+        n[0] += 1
+        n[1] += out is not None
+        return out
+
+    seen.inner = inner
+    _dual._split_rows = seen
+    return n
+
+
 class _TimeUp(BaseException):
     pass
 
@@ -90,6 +116,7 @@ def solve(p, x0, seconds, step=False, **options):
     def up(*_):
         raise _TimeUp
 
+    split = count_split()
     old = signal.signal(signal.SIGALRM, up)
     signal.setitimer(signal.ITIMER_REAL, seconds)
     try:
@@ -100,7 +127,7 @@ def solve(p, x0, seconds, step=False, **options):
     finally:
         signal.setitimer(signal.ITIMER_REAL, 0.0)
         signal.signal(signal.SIGALRM, old)
-    p.info = dict(iterations=[a.steps[0]])
+    p.info = dict(iterations=[a.steps[0]], solver_commit=solver_commit(), qp=split[0], qp_split=split[1])
     return x, msg
 
 

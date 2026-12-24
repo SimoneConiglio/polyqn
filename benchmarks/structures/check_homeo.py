@@ -35,7 +35,8 @@ def main():
                     k = r.get("counters", {})
                     print(f"{r.get('instance', f)} {solver:13s}{start:11s}f={r.get('f', 0):.6g} viol={r.get('viol', 9):.1e} "
                           f"kkt={r.get('kkt', 9):.0e} t={r.get('time', 0):.0f}s it={sum(r.get('iterations', []))} nf={k.get('f', 0)} "
-                          f"fact={k.get('factor', 0)} rhs={k.get('rhs', 0)} jvp={k.get('jvp', 0)} vjp={k.get('vjp', 0)} {r['cause']} {r['message'][:80]}",
+                          f"fact={k.get('factor', 0)} rhs={k.get('rhs', 0)} jvp={k.get('jvp', 0)} vjp={k.get('vjp', 0)} "
+                          f"split={r.get('qp_split')}/{r.get('qp')} {r.get('solver_commit', '')} {r['cause']} {r['message'][:80]}",
                           flush=True)
                     (OUT / f"{tag}_{f}_{split}_{size}.json").write_text(json.dumps(out, indent=1, default=float))
 
