@@ -13,6 +13,9 @@ Timoshenko (1 %) ; caisson contre un modèle de poutre indépendant (moments et 
 
 ## Petite taille, IPOPT et SLSQP (`check.py`, 24 instances)
 
+IPOPT est ici en L-BFGS avec d'autres options (mémoire 6, `mu_strategy=adaptive`, 60 s). Les essais aux options de
+n = 1 000 sont plus bas ; ce sont eux qui servent à comparer les solveurs.
+
 Trois départs, dix pour C et Cs. Limite : 60 s. Niveaux (violation, écart) : strict (1e-6, 1e-3), large (1e-4, 1e-2).
 Les références sont recalculées sur tous les essais, solveurs sans matrice compris (`summarize.py`).
 
@@ -24,18 +27,18 @@ Les références sont recalculées sur tous les essais, solveurs sans matrice co
 | B2 | 6 | 3 / 3 ; console : 3 hors temps | 5 / 5 ; pont : 1 arrêt LSQ, violation 26 |
 | B2sym | 6 | 5 / 5 ; 1 hors temps | 6 / 6 |
 | B3, B3sym | 12 | 12 / 12 | 12 / 12 |
-| C | 20 | 2 / 4 | 0 / 0 |
+| C | 20 | 0 / 2 | 0 / 0 |
 | Cs | 20 | 9 / 19 | 11 / 17 |
 | D, Dr | 12 | 12 / 12 | 12 / 12 |
-| **Total** | **100** | **67 / 79** | **67 / 75** |
+| **Total** | **100** | **65 / 77** | **67 / 75** |
 
 - A et B1 : optimum global retrouvé par les deux solveurs. SLSQP sur A rend parfois un point violé de 1e-6 à 2e-4.
 - B2, B3, D, Dr : même valeur pour tous les essais qui aboutissent.
-- **Correction** : la référence de C simple était 0,651914 ; elle est maintenant 0,605949, soit 7 % de moins. ALGENCAN
-  avait d'abord trouvé 0,616305, puis IPOPT 0,605949 avec les nouveaux départs. Les verdicts publiés avant sur C
+- **Corrections** : la référence de C simple a baissé trois fois : 0,651914, 0,616305 (ALGENCAN), 0,605949 (IPOPT), puis 0,592289
+  (IPOPT L-BFGS aux nouvelles options). Celle de C encastrée est passée de 0,444899 à 0,443823. Les anciens verdicts sur C
   étaient donc trop favorables.
 - **Cs encastrée, seuil sensible** : la référence est passée de 0,590693 à 0,590406 (HomeoQN-step), soit 0,05 % de moins. Les
-  réussites strictes d'IPOPT sur Cs passent pour cela de 13 à 9.
+  réussites strictes d'IPOPT sur Cs passent pour cela de 13 à 9. Beaucoup d'essais d'IPOPT s'arrêtent à 0,13 % : juste au-dessus du seuil.
 
 ## Minima multiples de C et Cs (n = 100, dix départs)
 
@@ -44,30 +47,34 @@ valeur connue, sur les points violés de 1 % au plus. Second ordre non vérifié
 
 | Instance | Solveur | KKT | Écart : meilleur / médian / pire |
 |---|---|---|---|
-| C simple | IPOPT | 9 / 10 | 0 / 8,1 / 15,8 % |
-| | SLSQP | 0 / 10 | 12,4 / 23,0 / 28,6 % |
-| | MMA-KS | 0 / 10 | 4,5 / 7,7 / 28,6 % |
-| | ALGENCAN | 3 / 10 | 1,7 / 12,5 / 29,3 % |
-| | HomeoQN | 6 / 10 | 2,0 / 9,5 / 17,6 % |
-| | HomeoQN-step | 4 / 10 | 0,6 / 10,9 / 24,5 % |
-| C encastrée | IPOPT | 8 / 10 | 0 / 1,5 / 88,0 % |
-| | SLSQP | 4 / 10 | 2,2 / 5,5 / 13,2 % |
-| | MMA-KS | 0 / 10 | 5,0 / 12,8 / 19,6 % |
-| | ALGENCAN | 1 / 10 | 2,1 / 7,6 / 17,3 % |
-| | HomeoQN | 7 / 10 | 0,4 / 5,4 / 8,6 % |
-| | HomeoQN-step | 6 / 10 | 1,5 / 6,5 / 13,4 % |
+| C simple | IPOPT | 9 / 10 | 2,3 / 10,6 / 18,5 % |
+| | IPOPT L-BFGS (options de n = 1 000) | 10 / 10 | 0 / 8,5 / 17,7 % |
+| | SLSQP | 0 / 10 | 14,9 / 25,9 / 31,6 % |
+| | MMA-KS | 0 / 10 | 6,9 / 10,1 / 31,5 % |
+| | ALGENCAN | 3 / 10 | 4,1 / 15,1 / 32,3 % |
+| | HomeoQN | 6 / 10 | 4,4 / 12,0 / 20,3 % |
+| | HomeoQN-step | 4 / 10 | 2,9 / 13,5 / 27,4 % |
+| C encastrée | IPOPT | 8 / 10 | 0,2 / 1,8 / 88,5 % |
+| | IPOPT L-BFGS (options de n = 1 000) | 10 / 10 | 0 / 1,7 / 6,1 % |
+| | SLSQP | 4 / 10 | 2,5 / 5,7 / 13,5 % |
+| | MMA-KS | 0 / 10 | 5,3 / 13,1 / 19,9 % |
+| | ALGENCAN | 1 / 10 | 2,3 / 7,9 / 17,6 % |
+| | HomeoQN | 7 / 10 | 0,7 / 5,7 / 8,8 % |
+| | HomeoQN-step | 6 / 10 | 1,7 / 6,8 / 13,7 % |
 | Cs simple | IPOPT | 9 / 10 | 0,00 / 0,00 / 0,15 % |
+| | IPOPT L-BFGS (options de n = 1 000) | 10 / 10 | 0,00 / 0,00 / 0,12 % |
 | | SLSQP | 10 / 10 | 0,00 / 0,03 / 0,11 % |
 | | ALGENCAN | 0 / 10 | 0,10 / 0,15 / 0,26 % |
 | | HomeoQN | 10 / 10 | 0,00 / 0,06 / 0,17 % |
 | | HomeoQN-step | 10 / 10 | 0,00 / 0,06 / 0,17 % |
 | Cs encastrée | IPOPT | 9 / 10 | 0,13 / 0,17 / 2,5 % |
+| | IPOPT L-BFGS (options de n = 1 000) | 10 / 10 | 0,13 / 0,15 / 2,5 % |
 | | SLSQP | 1 / 10 | 0,05 / 0,4 / 6,5 % |
 | | ALGENCAN | 0 / 10 | 0,07 / 2,5 / 6,7 % |
 | | HomeoQN | 6 / 10 | 0,05 / 1,2 / 6,2 % |
 | | HomeoQN-step | 7 / 10 | 0,00 / 0,2 / 6,2 % |
 
-- **C est fortement multimodal** : les 9 points KKT d'IPOPT sur la plaque simple ont 9 valeurs, de 0,606 à 0,702.
+- **C est fortement multimodal** : sur la plaque simple, les 10 points KKT d'IPOPT L-BFGS ont 10 valeurs, de 0,592 à 0,697.
   Le meilleur vient d'un seul départ sur dix : la référence peut encore baisser.
 - **Cs l'est beaucoup moins** : sur la plaque simple, les 19 points KKT d'IPOPT et SLSQP tiennent en 0,15 %.
   Limiter la pente suffit presque à régulariser le problème à cette taille.
@@ -95,8 +102,7 @@ MMA-KS et ALGENCAN (SPEC, section 5). Au plus 15 blocs de 200 itérations, 240 s
   15 blocs. 100 à 850 itérations, une factorisation chacune.
 - **ALGENCAN** s'arrête le plus souvent aux 15 blocs sans satisfaire son test : 5 essais sur 6 pour B2, 14 sur 20 pour
   C, 20 sur 20 pour Cs. Il demande 40 000 à 195 000 factorisations sur B2 et B3.
-- À cette taille, IPOPT fait mieux que les deux, sauf sur B2 console, qu'il ne finit pas. SLSQP aussi, sauf sur C simple, où sa
-  médiane est la moins bonne des quatre.
+- À cette taille, IPOPT fait mieux que les deux. SLSQP aussi, sauf sur C simple, où sa médiane est la moins bonne.
 
 ## Références
 
@@ -107,7 +113,7 @@ MMA-KS et ALGENCAN (SPEC, section 5). Au plus 15 blocs de 200 itérations, 240 s
 | B1 pont, n = 135 / 9 925 | 0,466944 / 0,214530 | moins de 1e-8 |
 | B2 console / pont, n = 130 | 8,64200 / 5,28344 | 0,03 % / 0,11 % |
 | B3 console / pont, n = 130 | 14,0212 / 10,7506 | 62 % / 103 % |
-| C simple / encastrée, n = 100 | 0,605949 / 0,444899 | pas de borne |
+| C simple / encastrée, n = 100 | 0,592289 / 0,443823 | pas de borne |
 | Cs simple / encastrée, n = 100 | 0,988512 / 0,590406 | pas de borne |
 | B2, B3, C, D, n = 1 000 | voir plus bas | |
 | D console / appuyé, n = 96 | 759,41 / 444,08 kg | pas de borne |
@@ -299,8 +305,8 @@ d'IPOPT sont surtout ceux de sa jacobienne complète.
 - Sur les treillis, 5 à 41 itérations en 900 s : 22 à 180 s chacune. La jacobienne n'en prend que 1 %.
 - D'après les statistiques d'IPOPT sur des essais écourtés, 97 à 99 % de son temps sur B2 et B3 (90 % sur Cs) passe dans les systèmes
   linéaires de MUMPS, dont 1 % environ en substitutions : le reste est la factorisation. La jacobienne est pleine et a 3 976 à 9 018 lignes.
-- L'échec vient donc du coût par itération. On ne sait pas s'il convergerait avec plus de temps ; à n = 100, il réussit
-  9 essais sur 12 sur B2 et B3, les trois autres (B2 console) étant hors temps.
+- L'échec vient donc du coût par itération. On ne sait pas s'il convergerait avec plus de temps ; à n = 100, avec
+  les mêmes options, il réussit les 12 essais sur B2 et B3.
 - Le meilleur point admissible rencontré ne change aucun verdict strict ; sur B2 console il est à 0,68 %, donc réussi au niveau large.
 - **Essai écarté** : un premier essai sur B3 pont s'arrêtait en 6 s, faute de mémoire autorisée (6 Go d'adresses ; MUMPS en réserve
   10, en utilise 1,4). La limite est passée à 14 Go et l'essai a été refait.
@@ -312,9 +318,28 @@ d'IPOPT sont surtout ceux de sa jacobienne complète.
 | HomeoQN | 6 | 6 | 11 | 6 | 29 / 38 |
 | HomeoQN-step | 6 | 6 | 13 | 6 | 31 / 38 |
 | SLSQP | 5 | 6 | 11 | 6 | 28 / 38 |
+| IPOPT L-BFGS (mêmes options qu'à n = 1 000) | 6 | 6 | 9 | 6 | 27 / 38 |
 | IPOPT L-BFGS (options de `check.py`, 60 s) | 3 | 6 | 9 | 6 | 24 / 38 |
 | ALGENCAN | 2 | 3 | 0 | 6 | 11 / 38 |
 | MMA-KS | 0 | 0 | – | 0 | 0 / 18 |
+
+Au niveau large : HomeoQN 33 / 38, HomeoQN-step 34 / 38, IPOPT L-BFGS (options de n = 1 000) 37 / 38.
+
+IPOPT L-BFGS aux options de n = 1 000 (`check_homeo.py ipopt S`, 240 s) : les 58 essais, C compris, s'arrêtent d'eux-mêmes, avec un
+résidu KKT d'au plus 1e-4. Temps médian et étendue :
+
+| Famille | IPOPT L-BFGS | HomeoQN |
+|---|---|---|
+| B2 | 49 s (27 à 232) | 1,3 s (0,7 à 1,7) |
+| B3 | 32 s (7 à 36) | 1,3 s (0,6 à 1,8) |
+| Cs | 0,9 s (0,5 à 47) | 4,9 s (1 à 10) |
+| D | 0,3 s (0,2 à 0,4) | 0,5 s (0,3 à 0,6) |
+
+- Même partage qu'à n = 1 000 : IPOPT est lent sur les treillis, HomeoQN sur la plaque à pente limitée.
+- Le gain de 24 à 27 vient de B2 console, que les anciens essais ne finissaient pas en 60 s. Options et temps ont changé
+  ensemble : l'effet de chacun n'est pas séparé.
+- 5 des 10 essais d'IPOPT sur Cs encastrée finissent à 0,131 ou 0,135 % : le compte de Cs dépend beaucoup du seuil de 0,1 %.
+- Les temps sont pris avec quatre essais en parallèle.
 
 ## HomeoQN (`check_homeo.py`)
 
@@ -327,7 +352,7 @@ Mêmes instances, départs, limites de temps (240 s à n = 100, 900 s à n = 1 0
 |---|---|---|---|---|---|---|---|
 | B2 | 6 | 6 / 6 / 6 | 6 / 6 / 6 | 27 à 85 | 1 885 à 3 677 | 1 489 à 2 821 | 0,7 à 1,7 s |
 | B3 | 6 | 6 / 6 / 6 | 6 / 6 / 6 | 14 à 59 | 2 186 à 4 537 | 1 888 à 4 089 | 0,6 à 1,8 s |
-| C | 20 | 0 / 2 / 2 | 0 / 1 / 1 | 22 à 80 | 877 à 3 151 | 765 à 2 750 | 0,5 à 1,5 s |
+| C | 20 | 0 / 1 / 1 | 0 / 0 / 0 | 22 à 80 | 877 à 3 151 | 765 à 2 750 | 0,5 à 1,5 s |
 | Cs | 20 | 11 / 15 / 15 | 13 / 16 / 16 | 15 à 82 | 938 à 3 382 | 804 à 3 155 | 1 à 11 s |
 | D | 6 | 6 / 6 / 6 | 6 / 6 / 6 | 16 à 27 | – | 612 à 1 197 | 0,3 à 0,6 s |
 
@@ -349,9 +374,6 @@ Mêmes instances, départs, limites de temps (240 s à n = 100, 900 s à n = 1 0
 
 ## Limites connues
 
-- **IPOPT à n = 100** : les essais enregistrés sont déjà en L-BFGS et sous la forme d'origine, donc non refaits. Mais leurs options
-  diffèrent de celles de n = 1 000 : mémoire 6 et non 10, `mu_strategy=adaptive` et non le défaut, 60 s et non 240 s.
-  En mettant au point le nouveau réglage, un essai non enregistré sur C encastrée, n = 100, a donné 0,44382, sous la référence 0,444899.
 - **D appuyé, n = 96** : une seule baie est entre l'encastrement et l'appui, et le modèle y annule le moment. Cette baie ne porte
   donc rien. À n = 960, il y en a quatre, et l'effet disparaît.
 - **B3** : la borne ne contient pas le flambement, elle est donc lâche. Seul l'accord entre solveurs appuie la valeur.
@@ -362,7 +384,7 @@ Mêmes instances, départs, limites de temps (240 s à n = 100, 900 s à n = 1 0
 - **C** : une plaque à épaisseur libre par élément n'a sans doute pas de limite quand on raffine (nervures) ;
   c'est connu pour la compliance, non mesuré ici. Cs, avec sa pente limitée, doit y remédier : à vérifier.
 - **Référence à n = 1 000** : aucune pour Dr et les variantes sym, non essayées.
-- **C change avec le maillage** : la référence passe de 0,606 à 0,570 (simple) et de 0,445 à 0,370 (encastrée) entre n = 100 et 1 024.
+- **C change avec le maillage** : la référence passe de 0,592 à 0,570 (simple) et de 0,444 à 0,370 (encastrée) entre n = 100 et 1 024.
   C'est compatible avec l'absence de limite supposée ci-dessus, sans la prouver.
 - **Comptes** : ceux d'IPOPT et SLSQP hors C et Cs datent d'avant le cache de trois états éléments finis ; leurs
   factorisations ne sont pas comparables à celles des solveurs sans matrice. Les verdicts n'en dépendent pas.
