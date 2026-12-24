@@ -125,7 +125,7 @@ s'il est ajouté (F), il ira en réglage.
    (`results/references.json`). Il faut une violation d'au plus 1e-6, et qu'un des points admissibles satisfasse KKT ;
    sinon, pas de référence et pas de verdict. À n = 1 000, ces valeurs viennent d'essais séparés (`reference_runs.py`) :
    IPOPT avec hessien exact ; déplacements pris comme variables pour B2, B3 et C ; lignes ajoutées par étapes pour D ;
-   cinq départs, douze pour C, dont les points finaux de MMA-KS et d'ALGENCAN. Le point est toujours jugé sur le problème
+   trois départs, dix pour C, plus les points finaux de MMA-KS, d'ALGENCAN et de HomeoQN. Le point est toujours jugé sur le problème
    d'origine complet. Ces essais ne sont pas des concurrents : ils utilisent plus que l'interface.
 8. **Réglages** : ceux par défaut de chaque solveur, plus au besoin un jeu fixé sur les cas de réglage. Écrits
    avant de lancer la validation.
@@ -152,7 +152,21 @@ Tous deux n'utilisent que `J' w`, jamais la jacobienne. Au plus 200 itérations 
 à jour à chaque bloc. Tolérances 1e-6 (admissibilité) et 1e-5 (optimalité). Sa mise à l'échelle demande un adjoint
 par ligne : elle est coupée, et remplacée par des variables et un objectif divisés par leur valeur au départ uniforme.
 
-## 6. Commandes (depuis `benchmarks/`)
+## 6. HomeoQN (`homeo.py`)
+
+Deux versions, sans modifier `research/` :
+
+- **HomeoQN** : `research/homeo_nl.py` tel que publié (b0d1205).
+- **HomeoQN-step** : le même, plus `homeo_max_step.patch`, appliqué à une copie temporaire au lancement. Changement de chaque
+  variable limité, à chaque itération, à 0,2 fois sa plage. 0,2 vient du L-bracket et n'est pas réglé ici. Variable sans borne
+  supérieure : borne de MMA-KS (dix fois le départ uniforme), pour ce calcul seulement. Un test vérifie que sans limite le
+  résultat est identique au code publié, et que la limite est respectée.
+
+Interface sans matrice (`c`, `jvp`, `vjp`, `is_eq`), problème donné sans mise à l'échelle. Réglages fixés avant les essais :
+tol = 1e-7 (celui du L-bracket), ctol = 1e-6 (niveau strict), pas d'arrêt « stall », pas de limite d'évaluations. À la
+limite de temps, l'itéré courant est rendu, comme pour MMA-KS et ALGENCAN.
+
+## 7. Commandes (depuis `benchmarks/`)
 
     pip install clarabel scs cyipopt        # cyipopt demande la bibliothèque IPOPT (coinor-libipopt-dev)
     export OPENBLAS_NUM_THREADS=1
@@ -161,6 +175,8 @@ par ligne : elle est coupée, et remplacée par des variables et un objectif div
     sh structures/build_algencan.sh DOSSIER  # compile ALGENCAN (GPL, sources hors du dépôt)
     export ALGENCAN_LIB=DOSSIER/libalgencan.so
     python -m structures.check_large S B2   # MMA-KS et ALGENCAN ; S ou M, puis les familles : plusieurs dizaines de minutes
+    python -m structures.check_homeo S B2   # HomeoQN, deux versions ; B2:tuning pour une seule configuration
+    python -m structures.add_kkt results/hq_B2_tuning_M.json   # résidu KKT à n = 1 000
     python -m structures.reference_runs B2 tuning 600 uniform random   # références à n = 1 000 : 600 s par départ au plus
     python -m structures.summarize          # références et verdicts de tous les essais enregistrés
     python -m structures.cost               # coût d'une évaluation

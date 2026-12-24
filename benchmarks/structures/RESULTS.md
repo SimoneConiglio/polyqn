@@ -5,7 +5,7 @@ sont indicatifs. Ce n'est pas une comparaison de solveurs.
 
 ## Tests
 
-99 tests passent en 3 s : gradients, `J v` et `J' w` par pas complexe et différences centrées (toutes
+100 tests passent en 3 s : gradients, `J v` et `J' w` par pas complexe et différences centrées (toutes
 familles, deux configurations, formes explicite et cachée) ; optimum théorique 53 713,9 de Vanderplaats sans les
 bornes ; flèche comparée à la récurrence de son listing 3 ; équilibre et énergie des treillis ; Clarabel
 contre SCS ; plaque uniforme contre les séries de
@@ -25,15 +25,17 @@ Les références sont recalculées sur tous les essais, solveurs sans matrice co
 | B2sym | 6 | 5 / 5 ; 1 hors temps | 6 / 6 |
 | B3, B3sym | 12 | 12 / 12 | 12 / 12 |
 | C | 20 | 2 / 4 | 0 / 0 |
-| Cs | 20 | 13 / 19 | 11 / 17 |
+| Cs | 20 | 9 / 19 | 11 / 17 |
 | D, Dr | 12 | 12 / 12 | 12 / 12 |
-| **Total** | **100** | **71 / 79** | **67 / 75** |
+| **Total** | **100** | **67 / 79** | **67 / 75** |
 
 - A et B1 : optimum global retrouvé par les deux solveurs. SLSQP sur A rend parfois un point violé de 1e-6 à 2e-4.
 - B2, B3, D, Dr : même valeur pour tous les essais qui aboutissent.
 - **Correction** : la référence de C simple était 0,651914 ; elle est maintenant 0,605949, soit 7 % de moins. ALGENCAN
   avait d'abord trouvé 0,616305, puis IPOPT 0,605949 avec les nouveaux départs. Les verdicts publiés avant sur C
   étaient donc trop favorables.
+- **Cs encastrée, seuil sensible** : la référence est passée de 0,590693 à 0,590406 (HomeoQN-step), soit 0,05 % de moins. Les
+  réussites strictes d'IPOPT sur Cs passent pour cela de 13 à 9.
 
 ## Minima multiples de C et Cs (n = 100, dix départs)
 
@@ -46,16 +48,24 @@ valeur connue, sur les points violés de 1 % au plus. Second ordre non vérifié
 | | SLSQP | 0 / 10 | 12,4 / 23,0 / 28,6 % |
 | | MMA-KS | 0 / 10 | 4,5 / 7,7 / 28,6 % |
 | | ALGENCAN | 3 / 10 | 1,7 / 12,5 / 29,3 % |
+| | HomeoQN | 6 / 10 | 2,0 / 9,5 / 17,6 % |
+| | HomeoQN-step | 4 / 10 | 0,6 / 10,9 / 24,5 % |
 | C encastrée | IPOPT | 8 / 10 | 0 / 1,5 / 88,0 % |
 | | SLSQP | 4 / 10 | 2,2 / 5,5 / 13,2 % |
 | | MMA-KS | 0 / 10 | 5,0 / 12,8 / 19,6 % |
 | | ALGENCAN | 1 / 10 | 2,1 / 7,6 / 17,3 % |
+| | HomeoQN | 7 / 10 | 0,4 / 5,4 / 8,6 % |
+| | HomeoQN-step | 6 / 10 | 1,5 / 6,5 / 13,4 % |
 | Cs simple | IPOPT | 9 / 10 | 0,00 / 0,00 / 0,15 % |
 | | SLSQP | 10 / 10 | 0,00 / 0,03 / 0,11 % |
 | | ALGENCAN | 0 / 10 | 0,10 / 0,15 / 0,26 % |
-| Cs encastrée | IPOPT | 9 / 10 | 0,08 / 0,12 / 2,4 % |
-| | SLSQP | 1 / 10 | 0,00 / 0,4 / 6,4 % |
-| | ALGENCAN | 0 / 10 | 0,02 / 2,5 / 6,7 % |
+| | HomeoQN | 10 / 10 | 0,00 / 0,06 / 0,17 % |
+| | HomeoQN-step | 10 / 10 | 0,00 / 0,06 / 0,17 % |
+| Cs encastrée | IPOPT | 9 / 10 | 0,13 / 0,17 / 2,5 % |
+| | SLSQP | 1 / 10 | 0,05 / 0,4 / 6,5 % |
+| | ALGENCAN | 0 / 10 | 0,07 / 2,5 / 6,7 % |
+| | HomeoQN | 6 / 10 | 0,05 / 1,2 / 6,2 % |
+| | HomeoQN-step | 7 / 10 | 0,00 / 0,2 / 6,2 % |
 
 - **C est fortement multimodal** : les 9 points KKT d'IPOPT sur la plaque simple ont 9 valeurs, de 0,606 à 0,702.
   Le meilleur vient d'un seul départ sur dix : la référence peut encore baisser.
@@ -98,7 +108,7 @@ MMA-KS et ALGENCAN (SPEC, section 5). Au plus 15 blocs de 200 itérations, 240 s
 | B2 console / pont, n = 130 | 8,64200 / 5,28344 | 0,03 % / 0,11 % |
 | B3 console / pont, n = 130 | 14,0212 / 10,7506 | 62 % / 103 % |
 | C simple / encastrée, n = 100 | 0,605949 / 0,444899 | pas de borne |
-| Cs simple / encastrée, n = 100 | 0,988512 / 0,590693 | pas de borne |
+| Cs simple / encastrée, n = 100 | 0,988512 / 0,590406 | pas de borne |
 | B2, B3, C, D, n = 1 000 | voir plus bas | |
 | D console / appuyé, n = 96 | 759,41 / 444,08 kg | pas de borne |
 | Dr console / appuyé, n = 96 | 761,17 / 445,76 kg | pas de borne |
@@ -160,24 +170,27 @@ d'origine et toutes ses lignes, la violation est au plus 1e-6 et le résidu KKT 
 
 | Instance | Meilleure valeur | Violation | KKT | Départ | Convergés | Valeurs KKT | Borne | Temps par départ |
 |---|---|---|---|---|---|---|---|---|
-| B2 console | 8,57109 | 9e-10 | 3e-8 | tous | 5 / 5 | une seule | 8,48422 (+1,0 %) | 1 à 5 s |
-| B2 pont | 5,12368 | 2e-11 | 3e-8 | tous | 5 / 5 | une seule | 4,88220 (+4,9 %) | 2 à 5 s |
-| B3 console | 14,6095 | 2e-10 | 1e-8 | 4 sur 5 | 5 / 5 | 14,6095 et 14,6174 | lâche (+72 %) | 13 à 35 s |
-| B3 pont | 11,4664 | 6e-10 | 3e-7 | infeasible | 5 / 5 | 11,4664 et 11,4712 | lâche (+135 %) | 40 à 98 s |
-| C simple | 0,570234 | 0 | 5e-6 | MMA-KS | 12 / 12 | 0,5702 à 0,6026 | – | 15 à 146 s |
-| C encastrée | 0,376297 | 0 | 7e-6 | random3 | 12 / 12 | 0,3763 à 0,4299 | – | 20 à 95 s |
-| D console | 763,547 | 1e-8 | 6e-10 | 4 sur 5 | 4 / 5 | une seule | – | 98 à 227 s |
-| D appuyé | 603,504 | 1e-8 | 3e-10 | tous | 5 / 5 | une seule | – | 88 à 695 s |
+| B2 console | 8,57109 | 9e-10 | 3e-8 | tous | 7 / 7 | une seule | 8,48422 (+1,0 %) | 1 à 5 s |
+| B2 pont | 5,12368 | 2e-11 | 3e-8 | tous | 7 / 7 | une seule | 4,88220 (+4,9 %) | 2 à 5 s |
+| B3 console | 14,6079 | 3e-10 | 2e-8 | HomeoQN | 7 / 7 | 14,6079, 14,6095 et 14,6174 | lâche (+72 %) | 11 à 35 s |
+| B3 pont | 11,4664 | 6e-10 | 3e-7 | infeasible | 7 / 7 | 11,4664, 11,4712 et 11,4783 | lâche (+135 %) | 40 à 98 s |
+| C simple | 0,570234 | 0 | 5e-6 | MMA-KS | 14 / 14 | 0,5702 à 0,6026 | – | 15 à 146 s |
+| C encastrée | 0,376297 | 0 | 7e-6 | random3 | 14 / 14 | 0,3763 à 0,4552 | – | 4 à 95 s |
+| D console | 763,547 | 1e-8 | 6e-10 | tous sauf un | 6 / 7 | une seule | – | 75 à 227 s |
+| D appuyé | 603,504 | 1e-8 | 3e-10 | tous | 7 / 7 | une seule | – | 88 à 695 s |
 
-- 53 essais sur 54 convergent. **Échec** : D console, départ `infeasible`, limite de temps, violation 7,5e-3.
+- 69 essais sur 70 convergent. **Échec** : D console, départ `infeasible`, limite de temps, violation 7,5e-3.
 - Ce sont des « meilleures valeurs connues », pas des optimums globaux. Seule B2 est encadrée de près par une borne.
-- B3 a au moins deux points KKT, à 0,05 % l'un de l'autre.
-- **C : 12 départs, 12 valeurs différentes** sur chaque plaque ; dispersion de 5,7 % (simple) et 14 % (encastrée). La
+- B3 a au moins trois points KKT, à 0,1 % les uns des autres.
+- **C : presque chaque départ donne une valeur différente** ; dispersion de 5,7 % (simple) et 21 % (encastrée). La
   référence peut encore baisser. Sur C, IPOPT s'arrête à sa tolérance « acceptable » ; c'est le résidu KKT recalculé qui compte.
-- Provenance : deux départs par instance sont les points finaux de MMA-KS et d'ALGENCAN. Seule la référence de C simple en
-  dépend : sans eux elle serait 0,570811 (+0,1 %), et les verdicts ne changeraient pas.
+- Provenance : quatre départs par instance sont les points finaux de MMA-KS, ALGENCAN et des deux versions de HomeoQN. Deux
+  références en dépendent : C simple (MMA-KS ; 0,570811 sans lui, +0,1 %) et B3 console (HomeoQN ; 14,6095 sans lui,
+  +0,01 %). Les verdicts ne changeraient pas.
+- Dans `references.json`, D porte la valeur d'un point HomeoQN plus basse de moins de 1e-7 en relatif, grâce à sa violation
+  de 2e-7 à 6e-7 : c'est le même optimum que celui d'IPOPT.
 
-## Verdicts à n = 1 000 (essais déjà enregistrés, non relancés)
+## Verdicts de MMA-KS et ALGENCAN à n = 1 000 (essais déjà enregistrés, non relancés)
 
 | Instance | MMA-KS : écart, violation, strict / large / 1 % | ALGENCAN : écart, violation, strict / large / 1 % |
 |---|---|---|
@@ -195,6 +208,58 @@ d'origine et toutes ses lignes, la violation est au plus 1e-6 et le résidu KKT 
 - Sur B2, l'écart de MMA-KS et d'ALGENCAN à la borne venait surtout d'eux : la borne est à 1,0 et 4,9 % de la référence.
 - Les temps des références ne se comparent pas à ceux des solveurs sans matrice : elles utilisent des dérivées secondes et la
   matrice de rigidité elle-même, que l'interface du banc ne donne pas.
+
+## HomeoQN (`check_homeo.py`)
+
+Mêmes instances, départs, limites de temps (240 s à n = 100, 900 s à n = 1 000) et verdicts que MMA-KS et ALGENCAN.
+« HomeoQN » : code publié. « HomeoQN-step » : pas limité à 0,2 fois la plage de chaque variable (SPEC, section 6).
+
+**n = 100** : les 116 essais s'arrêtent d'eux-mêmes, tous avec une violation d'au plus 1e-6.
+
+| Famille | Essais | HomeoQN, strict / large / 1 % | HomeoQN-step, strict / large / 1 % | Évaluations | Seconds membres | `J' w` | Temps |
+|---|---|---|---|---|---|---|---|
+| B2 | 6 | 6 / 6 / 6 | 6 / 6 / 6 | 27 à 85 | 1 885 à 3 677 | 1 489 à 2 821 | 0,7 à 1,7 s |
+| B3 | 6 | 6 / 6 / 6 | 6 / 6 / 6 | 14 à 59 | 2 186 à 4 537 | 1 888 à 4 089 | 0,6 à 1,8 s |
+| C | 20 | 0 / 2 / 2 | 0 / 1 / 1 | 22 à 80 | 877 à 3 151 | 765 à 2 750 | 0,5 à 1,5 s |
+| Cs | 20 | 11 / 15 / 15 | 13 / 16 / 16 | 15 à 82 | 938 à 3 382 | 804 à 3 155 | 1 à 11 s |
+| D | 6 | 6 / 6 / 6 | 6 / 6 / 6 | 16 à 27 | – | 612 à 1 197 | 0,3 à 0,6 s |
+
+**n = 1 000**, départ uniforme. Une factorisation par évaluation sur B et C.
+
+| Instance | Version | f | Écart | Violation | KKT | Strict / large / 1 % | Évaluations | Seconds membres | `J' w` | Temps |
+|---|---|---|---|---|---|---|---|---|---|---|
+| B2 console | publiée | 8,57110 | 0,00 % | 9,6e-7 | 2e-4 | oui / oui / oui | 169 | 46 959 | 45 503 | 154 s |
+| | step | 8,57110 | 0,00 % | 9,1e-7 | 1e-4 | oui / oui / oui | 252 | 65 489 | 63 489 | 235 s |
+| B2 pont | publiée | 5,12369 | 0,00 % | 5,7e-7 | 2e-3 | oui / oui / oui | 211 | 25 613 | 22 960 | 42 s |
+| | step | 5,12369 | 0,00 % | 2,9e-7 | 5e-4 | oui / oui / oui | 309 | 35 062 | 31 152 | 50 s |
+| B3 console | publiée | 14,6080 | 0,00 % | 9,7e-8 | 5e-4 | oui / oui / oui | 135 | 50 191 | 49 155 | 198 s |
+| | step | 14,6079 | 0,00 % | 7,0e-8 | 2e-3 | oui / oui / oui | 232 | 74 666 | 73 144 | 218 s |
+| B3 pont | publiée | 11,4791 | 0,11 % | 1,7e-9 | 4e-4 | **non** / oui / oui | 37 | 21 977 | 21 388 | 90 s |
+| | step | 11,4790 | 0,11 % | 2,4e-7 | 4e-4 | **non** / oui / oui | 40 | 26 740 | 26 016 | 110 s |
+| C simple | publiée | 0,607725 | 6,6 % | 8,9e-7 | 1e-3 | non / non / non | 107 | 35 384 | 34 683 | 88 s |
+| | step | 0,616125 | 8,1 % | 7,1e-9 | 1e-3 | non / non / non | 114 | 33 856 | 33 113 | 75 s |
+| C encastrée | publiée | 0,455197 | 21,0 % | 6,0e-7 | 4e-4 | non / non / non | 89 | 26 585 | 26 099 | 43 s |
+| | step | 0,435026 | 15,6 % | 9,6e-8 | 1e-3 | non / non / non | 78 | 24 387 | 23 870 | 39 s |
+| D console | publiée | 763,547 | 0,00 % | 2,6e-7 | 2e-4 | oui / oui / oui | 55 | – | 27 707 | 48 s |
+| | step | 763,547 | 0,00 % | 2,0e-7 | 1e-4 | oui / oui / oui | 54 | – | 28 452 | 44 s |
+| D appuyé | publiée | 603,503 | 0,00 % | 5,6e-7 | 5e-5 | oui / oui / oui | 90 | – | 42 613 | 41 s |
+| | step | 603,503 | 0,00 % | 6,7e-7 | 7e-5 | oui / oui / oui | 88 | – | 42 092 | 39 s |
+| **Total** | publiée | | | | | **5 / 6 / 6 sur 8** | | | | |
+| | step | | | | | **5 / 6 / 6 sur 8** | | | | |
+
+- **Échecs** : C, dans les deux versions et aux deux tailles ; B3 pont à n = 1 000 au niveau strict, manqué de peu (0,11 %).
+  Aucun essai coupé par le temps, aucune erreur.
+- **C** : les points sont admissibles, mais loin de la meilleure valeur. Repris par IPOPT, ceux de la plaque simple descendent
+  encore de 4 à 7 % ; ceux de la plaque encastrée ne bougent presque pas (0,05 % au plus) : autres points KKT.
+- **Optimalité moins fine** : à n = 1 000, le résidu KKT ne passe sous 1e-4 que pour D appuyé ; il va jusqu'à 2e-3. HomeoQN
+  s'arrête sur la baisse prévue du mérite (1e-7), pas sur ce résidu.
+- **La limite de pas n'apporte rien de net** : mêmes réussites à n = 1 000 ; sur B2 et B3 console elle demande 1,5 à 1,7 fois
+  plus d'évaluations. Sur Cs, 13 réussites strictes contre 11, ce qui est peu avec des minima multiples.
+- **Coût** : peu de factorisations, beaucoup de seconds membres, car la ligne de chaque contrainte active est formée. MMA-KS reste
+  20 à 100 fois plus rapide à n = 1 000 sur B2 et B3, 3 à 5 fois sur C, 24 à 39 fois sur D, mais loin de l'optimum hors de D.
+- Trois avertissements de matrice singulière (scipy) sur Cs, sans échec de l'essai.
+- **Même réserve que pour les autres** : un seul départ à n = 1 000. Les problèmes n'ont pas été réglés pour
+  HomeoQN, mais le solveur et le banc viennent du même projet : à dire dans toute publication.
 
 ## Limites connues
 

@@ -11,7 +11,8 @@
 A run counts as converged if, for the ORIGINAL problem with ALL its rows, the violation is at most 1e-6 and the KKT
 residual at most 1e-4. First-order conditions only: nothing proves a global optimum, nor even a local one.
 From benchmarks/: python -m structures.reference_runs FAMILY SPLIT SECONDS start... -> results/ref_<family>_<split>_M.json
-Starts: those of the instance, and "MMA-KS", "ALGENCAN": the final points recorded in results/mf_<family>_M.json."""
+Starts: those of the instance, and "MMA-KS", "ALGENCAN", "HomeoQN", "HomeoQN-step": the final points recorded in
+results/mf_<family>_M.json and hq_<family>_<split>_M.json."""
 
 from __future__ import annotations
 
@@ -264,7 +265,8 @@ def main():
         if name in p.starts:
             x0 = p.starts[name]
         else:
-            x0 = next(np.array(q["x"]) for q in json.loads((OUT / f"mf_{fam}_M.json").read_text())
+            src = f"hq_{fam}_{split}_M.json" if name.startswith("HomeoQN") else f"mf_{fam}_M.json"
+            x0 = next(np.array(q["x"]) for q in json.loads((OUT / src).read_text())
                       if q["split"] == split and q["solver"] == name)
         x, r = (solve if fam == "D" else sand)(p, x0, seconds)
         t = time.perf_counter()
