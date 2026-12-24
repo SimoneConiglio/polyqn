@@ -1,0 +1,72 @@
+[
+ {
+  "size": "S",
+  "split": "tuning",
+  "start": "uniform",
+  "seconds": 240.0,
+  "memory": 3.0,
+  "family": "B3",
+  "solver": "MMA-KS",
+  "keep_x": false,
+  "cause": "",
+  "instance": "B3-cantilever-n132",
+  "n": 132,
+  "m": 800,
+  "linear": 0,
+  "message": "allowables met within 1 %",
+  "time": 0.8576679340001192,
+  "cpu": 0.848106833,
+  "counters": {
+   "f": 403,
+   "c": 402,
+   "factor": 401,
+   "rhs": 3202,
+   "vjp": 1200,
+   "grad": 400
+  },
+  "f": 15.41395597016808,
+  "viol": 0.0,
+  "blocks": 2,
+  "iterations": [
+   200,
+   200
+  ],
+  "stop": "allowables met within 1 %",
+  "history": [
+   {
+    "f": 12.375928342995213,
+    "demand": [
+     1.2450919460198284,
+     1.1526598006913753,
+     0.9088305249510694
+    ],
+    "r": [
+     1.0,
+     1.0,
+     1.0
+    ]
+   },
+   {
+    "f": 15.41395597016808,
+    "demand": [
+     0.9912683941415942,
+     0.994995814545015,
+     0.7552010961596678
+    ],
+    "r": [
+     0.8031535367301097,
+     0.8675586668331726,
+     1.0
+    ]
+   }
+  ],
+  "types": [
+   "stress",
+   "Euler",
+   "displacement"
+  ],
+  "at_artificial_bound": 0,
+  "kkt": 0.6868762542761327,
+  "log": ""
+ }
+]
