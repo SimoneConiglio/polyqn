@@ -364,6 +364,19 @@ def _dense_or_sparse(R):
     return np.asarray(R), True
 
 
+def _split_rows(R, few=0.05):
+    """(R csr, sparse rows, dense rows, R[sparse], R[dense] as an array) when R is sparse, has more rows than
+    columns and most of them hold few entries (at most ``few n``); None otherwise."""
+    if not sp.issparse(R) or R.shape[0] <= R.shape[1] or R.shape[0] * R.shape[1] <= 250_000:
+        return None
+    R = R.tocsr()
+    light = np.diff(R.indptr) <= few * R.shape[1]
+    if light.sum() <= 0.5 * R.shape[0]:
+        return None
+    a, b = np.flatnonzero(light), np.flatnonzero(~light)
+    return R, a, b, R[a], R[b].toarray()
+
+
 def _factor_augmented(Sig, E, R, W, Mi):
     """Solver of [[diag(Sig) - W Mi W^T, R^T], [R, -E]] (dd, dz) = (rd, -rrow), scaled, with refinement."""
     from scipy.linalg import lu_factor, lu_solve
@@ -420,12 +433,20 @@ def solve_separable_qp(g, D, lo_d, hi_d, R, s, lo, hi, tol=1e-10, max_iter=100, 
     slower, but its accuracy does not suffer from nearly dependent active rows. For small problems on which
     the default fails.
 
+    When ``R`` is sparse, has more rows than columns and most rows hold few entries (slope or other local
+    constraints next to a few dense ones), these rows are kept sparse in the ``(n x n)`` system.
+
     Returns ``(d, z, zeta, n_iter, converged)``: the step, the row multipliers, the bound multipliers
     (:math:`\zeta = \zeta_u - \zeta_l`), the number of iterations and whether the residual reached
     ``max(tol, 1e-8)`` (relative; otherwise the iterate with the smallest residual is returned).
     """
     n, m = len(g), len(s)
-    Rm, dense = _dense_or_sparse(R) if m else (np.zeros((0, n)), True)
+    # rows with a free multiplier (equalities) have E = 0, which the split factorisation divides by
+    split = None if augmented or matfree or not np.all(np.isfinite(lo) | np.isfinite(hi)) else _split_rows(R)
+    if split is not None:
+        Rm, dense = split[0], False
+    else:
+        Rm, dense = _dense_or_sparse(R) if m else (np.zeros((0, n)), True)
     RT = Rm.T if dense else Rm.T.tocsr()
     hasl, hasu = np.isfinite(lo_d), np.isfinite(hi_d)
     hasp, hasq = np.isfinite(hi), np.isfinite(lo)
@@ -453,7 +474,7 @@ def solve_separable_qp(g, D, lo_d, hi_d, R, s, lo, hi, tol=1e-10, max_iter=100, 
     lowrank = W is not None and W.shape[1] > 0
     if lowrank:
         Mi_inv = np.linalg.inv(Mi)
-        if m and not dense:
+        if m and not dense and split is None:
             Rm, dense = Rm.toarray(), True
             RT = Rm.T
 
@@ -482,6 +503,43 @@ def solve_separable_qp(g, D, lo_d, hi_d, R, s, lo, hi, tol=1e-10, max_iter=100, 
                 return Si * v
         if m == 0:
             return None, Sinv
+        if split is not None:
+            # S + R^T E^-1 R (n x n), the sparse rows by a sparse product, the dense ones by a rank-k update
+            _, isp, idn, Rs, Rd_ = split
+            Ei = 1.0 / np.maximum(E, 1e-100)
+            A = (Rs.T @ sp.diags(Ei[isp]) @ Rs).toarray()
+            if idn.size:
+                A += _syrk((Rd_ * np.sqrt(Ei[idn])[:, None]).T)
+            A[np.diag_indices(n)] += Sig + 1e-14 * max(np.trace(A) / n, 1e-300)
+            if lowrank:
+                A -= W @ Mi @ W.T
+            cf = _chol(A)
+
+            def once(b):
+                t = Ei * b
+                return t - Ei * (Rm @ _chol_solve(cf, A, RT @ t))
+
+            def solve(rd, rrow):
+                # the difference in ``once`` loses digits on the active rows (E small): refined
+                b = Rm @ Sinv(rd) + rrow
+                x = once(b)
+                r = b - Rm @ Sinv(RT @ x) - E * x
+                rn = np.linalg.norm(r)
+                for _ in range(5):
+                    if rn <= 1e-14 * np.linalg.norm(b):
+                        break
+                    x1 = x + once(r)
+                    r1 = b - Rm @ Sinv(RT @ x1) - E * x1
+                    rn1 = np.linalg.norm(r1)
+                    if not rn1 < rn:
+                        break
+                    slow = rn1 > 0.5 * rn
+                    x, r, rn = x1, r1, rn1
+                    if slow:
+                        break
+                return x
+
+            return solve, Sinv
         if matfree and not formed_from_now[0]:
             # preconditioned conjugate gradients on R S^-1 R^T + E. Preconditioner: exact on the rows
             # where E does not dominate (near-active, the ill-conditioned part), at most IP_PRECOND_ROWS
