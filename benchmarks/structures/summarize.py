@@ -2,8 +2,8 @@
 From benchmarks/: python -m structures.summarize -> results/references.json and tables on the screen.
 
 Reference: the certified optimum if there is one, otherwise the lowest value among the points of any solver
-and start whose violation is at most 1e-6, provided one of them satisfies the KKT conditions (measured for n <= 300
-only: at n = 1000 there is no reference, hence no verdict, where the optimum is not certified). A point within 1 % only (MMA-KS) never sets a reference."""
+and start whose violation is at most 1e-6, provided one of them satisfies the KKT conditions; otherwise there is no
+reference, hence no verdict. At n = 1000 they come from the runs of ``reference_runs.py`` (ref_*.json). A point within 1 % only (MMA-KS) never sets a reference."""
 
 from __future__ import annotations
 
@@ -28,6 +28,8 @@ def main():
             refs[name] = {k: d["reference"].get(k) for k in ("kind", "lower_bound", "value", "how")}
     for f in sorted(glob.glob(str(OUT / "mf_*.json"))):
         runs += json.loads(Path(f).read_text())
+    for f in sorted(glob.glob(str(OUT / "ref_*.json"))):
+        runs += [dict(q, cause="", kkt=1.0 if q["kkt"] is None else q["kkt"]) for q in json.loads(Path(f).read_text())]
     first = {}
     for q in runs:
         first.setdefault(q["instance"], q)
@@ -39,9 +41,11 @@ def main():
         ok = [q for q in runs if q["instance"] == name and not q["cause"] and q["viol"] <= 1e-6]
         if r["kind"] != "global":
             r["value"] = None
-            if any(q.get("kkt", 1) <= KKT_TOL for q in ok):
+            conv = [q for q in ok if q.get("kkt", 1) <= KKT_TOL]
+            if conv:
                 b = min(ok, key=lambda q: q["f"])
-                r.update(value=b["f"], best_known_by=f"{b['solver']} from {b['start']}")
+                r.update(value=b["f"], best_known_by=f"{b['solver']} from {b['start']}", violation=b["viol"], kkt=b.get("kkt"),
+                         kkt_points=len(conv), kkt_values=sorted(float(f"{q['f']:.7g}") for q in conv))
     (OUT / "references.json").write_text(json.dumps(refs, indent=1))
     for size in ("S", "M"):
         print(f"\nsize {size}: solved / runs at each level {LEVELS}")
@@ -57,6 +61,10 @@ def main():
                         r["cause"] or f"f={r['f']:.6g} viol={r['viol']:.0e} t={r['time']:.0f}s"
                         + (f" {100 * (r['f'] / lb - 1):.0f}% above the bound" if lb else "") for r in q))
                     continue
+                if s.startswith("IPOPT, "):  # the reference runs are not a competitor
+                    v = refs[name]["kkt_values"]
+                    print(f"{name:24s}reference runs: {sum(r['converged'] for r in q)} / {len(q)} converged, {v[0]} to {v[-1]}")
+                    continue
                 n = [sum(verdict(r, ref, k) == "solved" for r in q) for k in LEVELS]
                 pt = [r for r in q if not r["cause"]]
                 gap = [100 * (r["f"] / ref - 1) for r in pt if r["viol"] <= 1.05e-2]
@@ -66,7 +74,7 @@ def main():
                       f"{max([r['viol'] for r in pt], default=np.nan):.0e}  t median {np.median([r['time'] for r in q if 'time' in r] or [np.nan]):.1f}")
     for name, r in refs.items():
         if r["kind"] != "global":
-            print(name, r["value"], r.get("best_known_by"), "bound", r["lower_bound"])
+            print(name, r["value"], r.get("best_known_by"), "bound", r["lower_bound"], "kkt", r.get("kkt"))
 
 
 if __name__ == "__main__":
