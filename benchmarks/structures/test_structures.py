@@ -5,6 +5,7 @@ from pathlib import Path
 
 import numpy as np
 import pytest
+import scipy.sparse as sp
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from structures import FAMILIES, kkt_residual, load  # noqa: E402
@@ -217,3 +218,33 @@ def test_row_types(fam):
     if p.m:
         t = p.row_types()
         assert t[0][1] == 0 and t[-1][2] == p.m and all(a[2] == b[1] for a, b in zip(t, t[1:]))
+
+
+@pytest.mark.parametrize("family", ["B2", "B3", "C"])
+@pytest.mark.parametrize("split", ["tuning", "validation"])
+def test_sand_form(family, split):
+    """At the true displacements: equilibrium holds, the rows are those of the problem; derivatives by complex steps."""
+    from structures.reference_runs import Sand
+
+    p = load(family, "S", split)
+    x = p.starts["random"]
+    q = Sand(p, x)
+    c, N = q.constraints(q.z0), p.nd * p.L
+    assert np.abs(c[:N]).max() < 1e-9
+    if family == "C":
+        assert np.allclose(c[N:], p.c(x), atol=1e-10)
+    else:
+        n = p.n * p.L
+        both = np.r_[c[N:N + n] - 1, -c[N:N + n] - 1, c[N + n:]]
+        assert np.allclose(both, p.c(x)[:len(both)], atol=1e-9)
+        assert np.allclose(q.ub[p.n:][q.ub[p.n:] < np.inf] * q.us, p.ubar) and np.sum(q.ub < np.inf) == p.L**2
+    rng = np.random.default_rng(3)
+    z = q.z0 * rng.uniform(0.9, 1.1, len(q.z0))
+    d, y, h = rng.standard_normal(len(z)), rng.standard_normal(len(c)), 1e-20j
+    J = lambda z: sp.csr_matrix((q.jacobian(z), (q.jr, q.jc)), shape=(len(c), len(z)))
+    r = q.constraints(z + h * d).imag / 1e-20
+    assert np.allclose(J(z) @ d, r, atol=1e-10 * np.abs(r).max())
+    H = sp.csr_matrix((q.hessian(z, y, 1.0), (q.hr, q.hc)), shape=(len(z),) * 2)
+    H = H + sp.tril(H, -1).T
+    r = (J(z + h * d).T @ y).imag / 1e-20
+    assert np.allclose(H @ d, r, atol=1e-9 * np.abs(r).max())
