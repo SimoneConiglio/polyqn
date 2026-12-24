@@ -8,6 +8,9 @@ from scipy.sparse.linalg import splu
 
 from .problem import StructProblem
 
+STATE = ("_x", "_cplx", "_lu", "U", "_ue", "_G")
+KEEP = 3  # factorised points kept: a solver that goes back to its current point after a trial pays nothing
+
 
 class LinearFE(StructProblem):
     """``loc``: n x k free-dof numbers (-1: fixed), ``Ke``: n x k x k, ``F``: nd x L.
@@ -28,7 +31,7 @@ class LinearFE(StructProblem):
         self._keep = (loc >= 0).ravel()
         self._gptr = np.r_[0, np.cumsum((loc >= 0).sum(axis=1))].astype(np.int32)
         self._gind = loc.ravel()[self._keep].astype(np.int32)
-        self._x = None
+        self._x, self._kept = None, []
 
     def _solve(self, R):
         self.counters["rhs"] += R.shape[1]
@@ -41,8 +44,11 @@ class LinearFE(StructProblem):
         return np.concatenate([U, np.zeros((1, U.shape[1]), U.dtype)])[self._pad]
 
     def _state(self, x):
-        if self._x is not None and self._x.dtype == x.dtype and np.array_equal(self._x, x):
-            return
+        for i, q in enumerate(self._kept):
+            if q["_x"].dtype == x.dtype and np.array_equal(q["_x"], x):
+                self.__dict__.update(q)
+                self._kept.append(self._kept.pop(i))
+                return
         self._x = None
         self._cplx = np.iscomplexobj(x)
         K = sp.csc_matrix((self._T @ self._s(x), self._ind, self._ptr), shape=(self.nd, self.nd))
@@ -56,6 +62,7 @@ class LinearFE(StructProblem):
             q = np.einsum("eab,eb->ea", self.Ke, self._ue[:, :, j]) * ds[:, None]
             self._G.append(sp.csc_matrix((q.ravel()[self._keep], self._gind, self._gptr), shape=(self.nd, self.n)))
         self._x = np.array(x)
+        self._kept = (self._kept + [{k: self.__dict__[k] for k in STATE}])[-KEEP:]
 
     def _du(self, V):
         """dU for the columns of V: list over the loads of nd x cols."""

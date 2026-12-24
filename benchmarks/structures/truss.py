@@ -193,6 +193,13 @@ class Truss(LinearFE):
                                      shape=(self.n, self.nd))
         return self._bt
 
+    def row_types(self):
+        if self.kind not in ("B2", "B3"):
+            return super().row_types()
+        N = self.n * self.L
+        e = 3 * N if self.kind == "B3" else 2 * N
+        return [("stress", 0, 2 * N)] + ([("Euler", 2 * N, e)] if e > 2 * N else []) + [("displacement", e, self.m)]
+
     # -- reference: convex conic programme
     def reference(self, solver="clarabel", tol=1e-9):
         """B1, B1v: the global optimum. B2, B3: a lower bound only: compatibility and buckling are dropped,

@@ -56,6 +56,19 @@ def test_starts(fam, split):
     assert p.counters["factor"] <= 1
 
 
+@pytest.mark.parametrize("fam", ["B2", "C"])
+def test_state_cache(fam):
+    """Going back to a recent point costs no factorisation and gives the same values."""
+    p, q = load(fam), load(fam)
+    a, b = p.starts["uniform"], p.starts["random"]
+    w = np.random.default_rng(0).standard_normal(p.m)
+    p.counters.clear()
+    p.c(a), p.c(b), p.vjp(a, w), p.vjp(b, w)
+    assert p.counters["factor"] == 2
+    np.testing.assert_array_equal(p.c(a), q.c(a))
+    np.testing.assert_array_equal(p.vjp(b, w), q.vjp(b, w))
+
+
 def test_beam_theory():
     """Without the bounds on b and h the published continuous optimum is 53,714."""
     d = Cantilever(5).d
@@ -175,3 +188,32 @@ def test_wingbox_equilibrium():
     A = (p.w * (t + h * s / 150.0)).reshape(p.N, -1)
     np.testing.assert_allclose((q["sig"] * A).sum(2), 0.0, atol=1e-6)
     np.testing.assert_allclose(-(q["sig"] * A * p.z).sum(2), q["M"], rtol=1e-9)
+
+
+def test_mma_dual():
+    """The dual solver of the MMA subproblem against the interior point of the thesis code."""
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "lbracket"))
+    from structures.matrixfree import mma_dual
+    from thesis import _subsolv
+
+    rng = np.random.default_rng(3)
+    for m in (1, 2, 5):
+        for shift in (0.5, 0.0, -0.5, -20.0):  # slack, active, then unreachable in the box
+            n = 40
+            x = rng.uniform(0.2, 0.8, n)
+            low, upp, alfa, beta = x - 0.5, x + 0.5, x - 0.2, x + 0.2
+            p0, q0 = rng.uniform(0.01, 0.05, n), rng.uniform(0.1, 0.5, n)
+            P, Q = rng.uniform(0.1, 1.0, (m, n)), rng.uniform(0.0, 0.1, (m, n))
+            b = P @ (1 / (upp - x)) + Q @ (1 / (x - low)) + shift
+            c, d = np.full(m, 1000.0), np.ones(m)
+            y = mma_dual(low, upp, alfa, beta, p0, q0, P, Q, b, c, d)
+            z = _subsolv(m, n, 1e-9, low, upp, alfa, beta, p0, q0, P, Q, 1.0, np.zeros(m), b, c, d)
+            np.testing.assert_allclose(y, z, atol=1e-6)
+
+
+@pytest.mark.parametrize("fam", FAMILIES)
+def test_row_types(fam):
+    p = load(fam)
+    if p.m:
+        t = p.row_types()
+        assert t[0][1] == 0 and t[-1][2] == p.m and all(a[2] == b[1] for a, b in zip(t, t[1:]))

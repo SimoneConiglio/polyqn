@@ -12,14 +12,14 @@ import time
 
 import numpy as np
 
-LEVELS = {"tight": (1e-6, 1e-3), "loose": (1e-4, 1e-2)}  # (violation, relative gap)
+LEVELS = {"tight": (1e-6, 1e-3), "loose": (1e-4, 1e-2), "one_percent": (1e-2, 1e-2)}  # (violation, relative gap)
 VIOL_TOL = LEVELS["tight"][0]
 
 
 def _child(conn, task):
     from .problem import kkt_residual
     from .registry import load
-    from .solvers import SOLVERS
+    from .solvers import ANYTIME, SOLVERS
 
     lim = int(task["memory"] * 1e9)
     resource.setrlimit(resource.RLIMIT_AS, (lim, lim))
@@ -31,12 +31,15 @@ def _child(conn, task):
         p.counters.clear()
         t0, c0 = time.perf_counter(), time.process_time()
         try:
-            x, out["message"] = SOLVERS[task["solver"]](p, x0)
+            opts = dict(task.get("options", {}))
+            if task["solver"] in ANYTIME:
+                opts["seconds"] = task["seconds"]
+            x, out["message"] = SOLVERS[task["solver"]](p, x0, **opts)
         finally:
             out.update(time=time.perf_counter() - t0, cpu=time.process_time() - c0, counters=dict(p.counters))
         x = np.asarray(x, float)
         x = np.clip(x, p.lb, p.ub)
-        out.update(f=p.f(x), viol=p.violation(x))
+        out.update(f=p.f(x), viol=p.violation(x), **getattr(p, "info", {}))
         if p.n <= 300:
             out["kkt"] = kkt_residual(p, x)
         if task.get("keep_x"):
@@ -56,7 +59,7 @@ def run(task):
     q.start()
     b.close()
     out = dict(cause="time", message=f"stopped after {task['seconds']} s")
-    if a.poll(task["seconds"]):
+    if a.poll(1.1 * task["seconds"] + 15.0):  # the clock of the solver starts after the imports
         try:
             out = a.recv()
         except EOFError:

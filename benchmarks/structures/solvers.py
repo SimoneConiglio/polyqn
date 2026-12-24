@@ -5,6 +5,8 @@ from __future__ import annotations
 import numpy as np
 import scipy.sparse as sp
 
+from .matrixfree import algencan, mma_ks
+
 
 def slsqp(p, x0, max_iter=500):
     from scipy.optimize import minimize
@@ -69,4 +71,5 @@ def ipopt(p, x0, max_iter=1000, tol=1e-7):
     return x, msg.decode() if isinstance(msg, bytes) else msg
 
 
-SOLVERS = {"SLSQP": slsqp, "IPOPT": ipopt}
+SOLVERS = {"SLSQP": slsqp, "IPOPT": ipopt, "MMA-KS": mma_ks, "ALGENCAN": algencan}
+ANYTIME = ("MMA-KS", "ALGENCAN")  # take ``seconds`` and return their current point when it is over

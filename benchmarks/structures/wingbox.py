@@ -84,6 +84,11 @@ class WingBox(StructProblem):
         self.name = f"{self.meta['family']}-{config}-n{self.n}"
         self.counters.clear()
 
+    def row_types(self):
+        k = self.L * self.k
+        return [("strength", 0, 2 * k), ("skin", 2 * k, 3 * k), ("stiffener", 3 * k, 4 * k), ("column", 4 * k, 5 * k),
+                ("deflection", 5 * k, self.m)]
+
     def _split(self, x):
         return x[:self.k], x[self.k:2 * self.k], x[2 * self.k:]
 

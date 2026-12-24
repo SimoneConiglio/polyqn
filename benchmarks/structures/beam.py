@@ -89,6 +89,9 @@ class Cantilever(StructProblem):
     def _vjp(self, x, W):
         return self.jac(x, False).T @ W
 
+    def row_types(self):
+        return [("stress", 0, self.N)] + ([("deflection", self.N, self.m)] if self.defl else [])
+
     # -- reference
     def reference(self):
         """Global optimum: dict(x, value, lower_bound). The lower bound is the Lagrangian dual value."""

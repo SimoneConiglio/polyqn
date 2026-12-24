@@ -87,6 +87,11 @@ class StructProblem:
                 out[j] = self._vjp(np.asarray(x), E).T
         return out
 
+    # -- for the solvers that aggregate the rows
+    def row_types(self):
+        """The nonlinear rows by type: [(name, start, stop)]."""
+        return [("all", 0, self.m)]
+
     # -- measures, common to all solvers
     def violation(self, x):
         """Largest violation. Nonlinear rows are dimensionless by construction; a linear row or a bound
