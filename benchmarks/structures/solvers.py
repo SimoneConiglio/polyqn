@@ -6,6 +6,7 @@ import numpy as np
 import scipy.sparse as sp
 
 from .homeo import homeoqn, homeoqn_step
+from .ipopt_lbfgs import ipopt_lbfgs
 from .matrixfree import algencan, mma_ks
 
 
@@ -73,5 +74,5 @@ def ipopt(p, x0, max_iter=1000, tol=1e-7):
 
 
 SOLVERS = {"SLSQP": slsqp, "IPOPT": ipopt, "MMA-KS": mma_ks, "ALGENCAN": algencan,
-           "HomeoQN": homeoqn, "HomeoQN-step": homeoqn_step}
-ANYTIME = ("MMA-KS", "ALGENCAN", "HomeoQN", "HomeoQN-step")  # take ``seconds`` and return their current point when it is over
+           "HomeoQN": homeoqn, "HomeoQN-step": homeoqn_step, "IPOPT-LBFGS": ipopt_lbfgs}
+ANYTIME = ("MMA-KS", "ALGENCAN", "HomeoQN", "HomeoQN-step", "IPOPT-LBFGS")  # take ``seconds`` and return their current point when it is over

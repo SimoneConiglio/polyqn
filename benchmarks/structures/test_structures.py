@@ -271,3 +271,18 @@ def test_homeoqn_versions():
     assert np.array_equal(runs[0][0]["x"], runs[1][0]["x"]) and runs[0][0]["nfev"] == runs[1][0]["nfev"]
     steps = np.abs(np.diff(runs[2][1], axis=0)) / (0.1 * max_step(p))
     assert steps.max() <= 1 + 1e-6
+
+
+def test_ipopt_lbfgs():
+    """The entries left out are zero, the optimum is found, and the time limit holds (the process is killed)."""
+    pytest.importorskip("cyipopt")
+    from structures.ipopt_lbfgs import ipopt_lbfgs, structure
+
+    p = load("D", "S", "validation")
+    r, c, zero = structure(p)
+    assert len(r) < 0.5 * p.n * p.m and np.abs(p.jac(p.starts["random"])[zero]).max() < 1e-12
+    x, msg = ipopt_lbfgs(p, p.x0, 30.0)
+    assert p.violation(x) <= 1e-6 and abs(p.f(x) / 444.0790966 - 1) < 1e-5
+    p = load("B2", "M", "validation")
+    x, msg = ipopt_lbfgs(p, p.x0, 2.0)
+    assert msg == "time limit" and 2.0 <= p.info["wall"] < 2.5 and np.all(np.isfinite(x))
