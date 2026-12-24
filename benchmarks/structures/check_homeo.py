@@ -27,7 +27,7 @@ def main():
             for start in load(f, size, split).starts if size == "S" else ("uniform",):
                 for solver in solvers:
                     r = run(dict(family=f, size=size, split=split, start=start, solver=solver,
-                                 seconds=240.0 if size == "S" else 900.0, keep_x=True, memory=6.0 if ipopt else 3.0))
+                                 seconds=240.0 if size == "S" else 900.0, keep_x=True, memory=14.0 if ipopt else 3.0))  # address space: MUMPS reserves up to 10 GB, 1.4 GB used
                     for key in ("x", "x_feas"):
                         if key in r:
                             r[key] = [float(f"{v:.8g}") for v in r[key]]
