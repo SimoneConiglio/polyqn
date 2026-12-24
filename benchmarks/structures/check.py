@@ -21,7 +21,7 @@ def check(f, seconds, size="S"):
     out = {}
     for s in ("tuning", "validation"):
         mine = [run(dict(family=f, split=s, start=x, solver=a, seconds=seconds, size=size))
-                for x in (("uniform", "infeasible", "random") if size == "S" else ("uniform",))
+                for x in (load(f, size, s).starts if size == "S" else ("uniform",))
                 for a in (("IPOPT", "SLSQP") if size == "S" else ("IPOPT",))]
         p = load(f, size, s)
         r = p.reference() if hasattr(p, "reference") else dict(kind="none", lower_bound=None, value=None, how="")

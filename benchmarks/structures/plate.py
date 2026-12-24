@@ -80,6 +80,9 @@ class Plate(LinearFE):
         rng = np.random.default_rng(0)
         self.starts = {"uniform": np.full(self.n, t), "infeasible": np.full(self.n, TREF),
                        "random": np.clip(t * np.exp(rng.uniform(-0.3, 0.3, self.n)), 1.0, 20.0)}
+        for i in range(2, 9):  # C and Cs have several local minima: ten starts in all
+            rng = np.random.default_rng(i)
+            self.starts[f"random{i}"] = np.clip(t * np.exp(rng.uniform(-0.3, 0.3, self.n)), 1.0, 20.0)
         if slope is not None:
             e = np.arange(self.n).reshape(N, N)
             p = np.r_[np.c_[e[:-1].ravel(), e[1:].ravel()], np.c_[e[:, :-1].ravel(), e[:, 1:].ravel()]]

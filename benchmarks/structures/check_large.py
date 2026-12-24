@@ -1,4 +1,4 @@
-"""The two matrix-free competitors on B2, B3, C and D. From benchmarks/:
+"""The two matrix-free competitors on B2, B3, C, Cs and D. From benchmarks/:
 python -m structures.check_large S|M family... -> results/mf_<family>_<size>.json, one run at a time."""
 
 from __future__ import annotations
@@ -21,8 +21,8 @@ def main():
     for f in fams:
         out = []
         for split in ("tuning", "validation"):
-            for start in ("uniform", "infeasible", "random") if size == "S" else ("uniform",):
-                for solver in ("MMA-KS", "ALGENCAN"):
+            for start in load(f, size, split).starts if size == "S" else ("uniform",):
+                for solver in ("MMA-KS", "ALGENCAN") if f != "Cs" else ("ALGENCAN",):  # MMA-KS: no linear rows
                     r = run(dict(family=f, size=size, split=split, start=start, solver=solver,
                                  seconds=240.0 if size == "S" else 900.0, keep_x=size == "M"))
                     r["log"] = "\n".join(x for x in r.get("log", "").splitlines() if x[:3].strip().isdigit())
