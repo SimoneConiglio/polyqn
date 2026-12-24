@@ -5,6 +5,7 @@ from __future__ import annotations
 import numpy as np
 import scipy.sparse as sp
 
+from .homeo import homeoqn, homeoqn_step
 from .matrixfree import algencan, mma_ks
 
 
@@ -71,5 +72,6 @@ def ipopt(p, x0, max_iter=1000, tol=1e-7):
     return x, msg.decode() if isinstance(msg, bytes) else msg
 
 
-SOLVERS = {"SLSQP": slsqp, "IPOPT": ipopt, "MMA-KS": mma_ks, "ALGENCAN": algencan}
-ANYTIME = ("MMA-KS", "ALGENCAN")  # take ``seconds`` and return their current point when it is over
+SOLVERS = {"SLSQP": slsqp, "IPOPT": ipopt, "MMA-KS": mma_ks, "ALGENCAN": algencan,
+           "HomeoQN": homeoqn, "HomeoQN-step": homeoqn_step}
+ANYTIME = ("MMA-KS", "ALGENCAN", "HomeoQN", "HomeoQN-step")  # take ``seconds`` and return their current point when it is over

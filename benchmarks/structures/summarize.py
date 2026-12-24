@@ -26,7 +26,7 @@ def main():
         for name, d in json.loads(Path(f).read_text()).items():
             runs += [dict(q, instance=name) for q in d["runs"]]
             refs[name] = {k: d["reference"].get(k) for k in ("kind", "lower_bound", "value", "how")}
-    for f in sorted(glob.glob(str(OUT / "mf_*.json"))):
+    for f in sorted(glob.glob(str(OUT / "mf_*.json")) + glob.glob(str(OUT / "hq_*.json"))):
         runs += json.loads(Path(f).read_text())
     for f in sorted(glob.glob(str(OUT / "ref_*.json"))):
         runs += [dict(q, cause="", kkt=1.0 if q["kkt"] is None else q["kkt"]) for q in json.loads(Path(f).read_text())]
@@ -57,7 +57,7 @@ def main():
                 ref = refs[name]["value"]
                 if ref is None:
                     lb = refs[name]["lower_bound"]
-                    print(f"{name:24s}{s:9s} no reference: " + "; ".join(
+                    print(f"{name:24s}{s:13s} no reference: " + "; ".join(
                         r["cause"] or f"f={r['f']:.6g} viol={r['viol']:.0e} t={r['time']:.0f}s"
                         + (f" {100 * (r['f'] / lb - 1):.0f}% above the bound" if lb else "") for r in q))
                     continue
@@ -70,7 +70,7 @@ def main():
                 gap = [100 * (r["f"] / ref - 1) for r in pt if r["viol"] <= 1.05e-2]
                 kkt = sum(r["viol"] <= 1e-6 and r.get("kkt", 1) <= KKT_TOL for r in pt)
                 g = f"gap% best {min(gap):.2f} median {np.median(gap):.2f} worst {max(gap):.2f}" if gap else "no point within 1e-2"
-                print(f"{name:24s}{s:9s}{n} / {len(q)}  kkt {kkt}  {g}  ({len(gap)} points)  viol max "
+                print(f"{name:24s}{s:13s}{n} / {len(q)}  kkt {kkt}  {g}  ({len(gap)} points)  viol max "
                       f"{max([r['viol'] for r in pt], default=np.nan):.0e}  t median {np.median([r['time'] for r in q if 'time' in r] or [np.nan]):.1f}")
     for name, r in refs.items():
         if r["kind"] != "global":

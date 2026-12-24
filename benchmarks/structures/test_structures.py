@@ -248,3 +248,19 @@ def test_sand_form(family, split):
     H = H + sp.tril(H, -1).T
     r = (J(z + h * d).T @ y).imag / 1e-20
     assert np.allclose(H @ d, r, atol=1e-9 * np.abs(r).max())
+
+
+def test_homeoqn_versions():
+    """The patch with max_step=None changes nothing; with it, no iterate moves further than the limit."""
+    from structures.homeo import Adapter, max_step, module
+
+    p = load("D", "S", "tuning")
+    runs = []
+    for patched, kw in ((False, {}), (True, {}), (True, dict(max_step=0.1 * max_step(p)))):
+        a, xs = Adapter(p, p.x0), []
+        seen = a._seen
+        a._seen = lambda x: (xs.append(np.array(x)), seen(x))
+        runs.append((module(patched).homeo_nl(a, a, max_eval=40, tol=1e-7, ctol=1e-6, **kw), xs))
+    assert np.array_equal(runs[0][0]["x"], runs[1][0]["x"]) and runs[0][0]["nfev"] == runs[1][0]["nfev"]
+    steps = np.abs(np.diff(runs[2][1], axis=0)) / (0.1 * max_step(p))
+    assert steps.max() <= 1 + 1e-6

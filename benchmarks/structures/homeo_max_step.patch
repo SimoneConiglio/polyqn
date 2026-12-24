@@ -1,0 +1,89 @@
+--- a/research/homeo_nl.py
++++ b/research/homeo_nl.py
+@@ -104,7 +104,7 @@
+ 
+ 
+ def homeo_nl(prob, cons, memory=10, max_eval=3000, ftol=1e-10, ctol=1e-8, eps_act=1e-2, box_radius=1e3,
+-             verbose=False, tol=1e-9, stall=None):
++             verbose=False, tol=1e-9, stall=None, max_step=None):
+     """``prob``: a Problem with the linear constraints. ``cons``: function x -> (c, J, is_eq) of the
+     nonlinear constraints (c_eq = 0, c_ineq <= 0), or a matrix-free object with ``c(x)``,
+     ``jvp(x, v) = J v``, ``vjp(x, W) = J^T W`` (W a vector or an m x k matrix) and ``is_eq``: then the
+@@ -117,6 +117,9 @@
+     Every such stop is confirmed with a fresh metric (|g|/L I, no pairs): refused, and the iterations
+     restarted from that metric, if its step still predicts a decrease above ``1000 tol``.
+ 
++    ``max_step``: largest change of each variable per iteration (scalar or vector of n), on every step;
++    None: no limit. Not available with linear equalities, whose iterates live in reduced coordinates.
++
+     ``stall = (rtol, window, vmax)`` adds an engineering stop for costly problems: the objective varied
+     by less than ``rtol`` (relative) over the last ``window`` iterations, feasible or not, and the
+     current violation is at most ``vmax``, and a restart from a fresh metric gained less than ``rtol``
+@@ -124,7 +127,7 @@
+     can be small at one isolated iterate, far from the end. Nor is the best feasible value: it stands
+     still while the iterates make progress through slightly infeasible points.)"""
+     kw = dict(memory=memory, ftol=ftol, ctol=ctol, eps_act=eps_act, box_radius=box_radius, verbose=verbose, tol=tol,
+-              stall=stall)
++              stall=stall, max_step=max_step)
+     r = _homeo_nl(prob, cons, max_eval=max_eval, **kw)
+     # ended infeasible (stationary point of the violation, often a symmetric one): two more attempts, from
+     # the end point then from x0, moved at random by a tenth of their size (fixed seed)
+@@ -140,7 +143,7 @@
+     return r
+ 
+ 
+-def _homeo_nl(prob, cons, memory, max_eval, ftol, ctol, eps_act, box_radius, verbose, tol, stall):
++def _homeo_nl(prob, cons, memory, max_eval, ftol, ctol, eps_act, box_radius, verbose, tol, stall, max_step=None):
+     matfree = hasattr(cons, "jvp")
+     # bounds of 1e10 and more stand for "none" (CUTEst); kept as faces, they make D of that size, and
+     # the slack eps / lambda the map keeps on every face, of the order of 1e-12 D, visible
+@@ -243,7 +246,11 @@
+     def merit(f, c):
+         return f + rho @ viol_of(c)
+ 
+-    warm = {"delta": 0.1 * D}  # trust radius of the elastic QP (Fletcher's Sl1QP), flag of its use
++    if max_step is not None and Z is not None:
++        raise NotImplementedError("max_step with linear equalities")
++    lim = None if max_step is None else np.broadcast_to(np.asarray(max_step, float), (n,))
++    top = np.inf if lim is None else float(lim.max())
++    warm = {"delta": min(0.1 * D, top), "lim": lim}  # trust radius of the elastic QP (Fletcher's Sl1QP), flag of its use
+     warm["mu"] = warm["mu0"] = _initial_cap(g, J, c, is_eq)
+     # as theta_max in filter methods: with weights still too small the merit can fall without bound along
+     # a growing violation, and no later increase of the weights brings the iterates back
+@@ -378,14 +385,14 @@
+                 continue
+             msg = "converged (no further decrease, feasible)" if v.max(initial=0.0) <= ctol else "line search failed"
+             break
+-        if warm.get("fallback"):
++        if warm.get("fallback") or lim is not None:
+             # the line search globalises; the radius only keeps the elastic step where the
+             # linearisations hold: it grows after a full step (with or without the second-order
+             # correction), shrinks to the accepted length otherwise, never below 1e-3 D
+             if alpha == 1.0:
+-                warm["delta"] = min(2.0 * warm["delta"], 10.0 * D)
++                warm["delta"] = min(2.0 * warm["delta"], 10.0 * D, top)
+             else:
+-                warm["delta"] = max(np.abs(y1 - y).max(), 1e-3 * D)
++                warm["delta"] = min(max(np.abs(y1 - y).max(), min(1e-3 * D, 1e-2 * top)), top)
+         # Lagrangian-gradient difference (the linear constraints cancel)
+         sx = y1 - y
+         sy_ = (g1 + J1.rmv(zs)) - (g + Jtz_old)
+@@ -532,6 +539,9 @@
+             break
+         act = np.union1d(act[keep_lin], cross)
+         act_nl = np.union1d(act_nl[keep_nl], cross_nl)
++    lim = warm.get("lim") if warm is not None else None
++    if settled and lim is not None and np.any(np.abs(d) > np.minimum(warm["delta"], lim) * (1.0 + 1e-9)):
++        settled = False
+     if not settled:
+         return _qp_step(ql, g, A, s, J, c, is_eq, zcap, warm, eps_s)
+     zfull = np.zeros(len(c))
+@@ -567,6 +577,8 @@
+         gen = np.flatnonzero(~single)
+     # trust region |d_i| <= delta: the elastic step follows the linearisations only where they hold
+     delta = warm.get("delta", np.inf) if warm is not None else np.inf
++    if warm is not None and warm.get("lim") is not None:
++        delta = np.minimum(delta, warm["lim"])
+     lo_d, hi_d = np.maximum(lo_d, -delta), np.minimum(hi_d, delta)
+     blocks, rhs, lo, hi = [], [], [], []
+     if gen.size:
