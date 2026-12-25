@@ -182,7 +182,7 @@ d'origine et toutes ses lignes, la violation est au plus 1e-6 et le résidu KKT 
 | B3 console | 14,6079 | 3,0e-10 | 2e-8 | HomeoQN-step | 7 / 7 | 14,6079 à 14,6174 | 8,48422 (+72,2 %) | 11 à 35 s |
 | B3 pont | 11,4664 | 5,7e-10 | 3e-7 | infeasible | 7 / 7 | 11,4664 à 11,4783 | 4,88220 (+134,9 %) | 40 à 98 s |
 | Cs simple | 0,990364 | 0 | 5e-8 | 6 départs | 14 / 14 | 0,990364 à 0,990395 | – | 24 à 58 s |
-| Cs encastrée | 0,595395 | 0 | 6e-8 | HomeoQN-step | 14 / 14 | 0,595395 à 0,595515 | – | 15 à 47 s |
+| Cs encastrée | 0,595395 (0,595392 depuis, voir « Sensibilité au départ ») | 0 | 6e-8 | HomeoQN-step | 14 / 14 | 0,595395 à 0,595515 | – | 15 à 47 s |
 | D console | 763,547 | 1,0e-8 | 6e-10 | 6 départs | 6 / 7 | une seule | – | 75 à 227 s |
 | D appuyé | 603,504 | 1,0e-8 | 3e-10 | 7 départs | 7 / 7 | une seule | – | 88 à 695 s |
 | C simple | 0,570234 | 0 | 5e-6 | MMA-KS | 15 / 15 | 0,570234 à 0,602636 | – | 15 à 146 s |
@@ -302,7 +302,7 @@ d'IPOPT sont surtout ceux de sa jacobienne complète.
 - **IPOPT garde le meilleur point sur Cs encastrée** (0,001 % contre 0,02 %) et le résidu KKT le plus petit sur Cs et D.
 - **IPOPT échoue sur les treillis par coût par itération**, voir ci-dessous.
 - MMA-KS est le plus rapide, mais ne réussit que D, à 1 %. ALGENCAN ne réussit que Cs simple, à 1 %.
-- Un seul départ : la dispersion des solveurs selon le départ n'est pas mesurée.
+- Un seul départ : la dispersion selon le départ n'est mesurée que sur Cs, avec cinq départs (plus bas).
 - **Sensibilité** (versions d'avant) : HomeoQN refait dans une autre session, sur B2 pont, donnait le même objectif mais 179 (publiée) et
   410 (step) évaluations au lieu de 211 et 309. Chiffres transmis, pas remesurés ici.
 
@@ -439,6 +439,64 @@ résidu KKT d'au plus 1e-4. Temps médian et étendue :
 - 5 des 10 essais d'IPOPT sur Cs encastrée finissent à 0,169 ou 0,173 % : le compte de Cs dépend beaucoup du seuil de 0,1 %.
 - Temps pris un jour différent pour IPOPT et HomeoQN : indicatifs.
 
+## Sensibilité au départ sur Cs à n = 1 000, cinq départs (`starts.py`)
+
+Départs fixés avant les essais (SPEC, section 10). Mêmes réglages et limites que la campagne ; le départ `uniform` en est repris, les autres ont tourné ensuite,
+en ordre mélangé, deux à la fois. Les totaux sur huit instances ci-dessus restent ceux du départ uniforme.
+
+| Instance | Solveur | Strict / large / 1 % | Écart médian | Pire écart | KKT ≤ 1e-4 | Temps médian (étendue) |
+|---|---|---|---|---|---|---|
+| Cs simple | HomeoQN | 5 / 5 / 5 sur 5 | 0,001 % | 0,003 % | 5 / 5 | 121 s (113 à 188) |
+| Cs simple | IPOPT L-BFGS | 5 / 5 / 5 sur 5 | 0,003 % | 0,004 % | 5 / 5 | 760 s (326 à 900) |
+| Cs simple | HomeoQN-step (à part) | 5 / 5 / 5 sur 5 | 0,001 % | 0,003 % | 5 / 5 | 110 s (97 à 147) |
+| Cs encastrée | HomeoQN | 5 / 5 / 5 sur 5 | 0,053 % | 0,055 % | 4 / 5 | 220 s (178 à 300) |
+| Cs encastrée | IPOPT L-BFGS | 5 / 5 / 5 sur 5 | 0,002 % | 0,013 % | 4 / 5 | 602 s (453 à 900) |
+| Cs encastrée | HomeoQN-step (à part) | 5 / 5 / 5 sur 5 | 0,053 % | 0,055 % | 4 / 5 | 197 s (156 à 296) |
+
+- **HomeoQN et IPOPT L-BFGS réussissent les dix essais au niveau strict.** Ce que cela change à la lecture du 7 / 8 de HomeoQN : les deux réussites sur Cs ne
+  tiennent pas au départ uniforme. Rien n'est appris sur B2, B3 et D, ni sur l'échec de B3 pont.
+- **IPOPT est plus précis sur Cs encastrée** : écart médian 0,002 % contre 0,053 %. Le départ uniforme était le plus favorable à HomeoQN (0,021 %) ; son pire écart, 0,055 %,
+  reste sous le seuil de 0,1 %, d'un facteur deux seulement : trois de ses cinq essais échoueraient à 0,05 %.
+- **HomeoQN est plus rapide à chaque départ**, de 2,3 à 6,7 fois. Deux essais d'IPOPT sont coupés à 900 s, à des points déjà au niveau strict.
+- **Cs encastrée est plus difficile à n = 100 qu'à n = 1 000 pour les deux solveurs** : même loi de départs, mais des minima à 5 ou 6 % n'apparaissent qu'à n = 100. Cause non établie.
+- **Référence de Cs encastrée** : 0,5953949 → 0,5953925 (-0,0004 %), reprise d'un point de HomeoQN-step (`random3`), violation 0, KKT 6e-8. Aucun verdict ne change.
+  Celle de Cs simple ne bouge pas. Aucun point final d'un solveur comparé n'est sous sa référence.
+- Repris par IPOPT à hessien exact, les 24 nouveaux points convergent tous (KKT au plus 5e-6), à 0,003 % près sur Cs simple et 0,025 % sur Cs encastrée.
+- Cinq départs, dont trois aléatoires de la même loi (30 % autour du départ uniforme) : ce n'est pas une mesure de la robustesse à des départs lointains.
+
+| Instance | Solveur | Départ | Écart | Violation | KKT | Strict / large / 1 % | Évaluations | Temps |
+|---|---|---|---|---|---|---|---|---|
+| Cs simple | HomeoQN | uniform | 0,0023 % | 3e-7 | 2e-5 | oui / oui / oui | 28 | 121 s |
+| Cs simple | HomeoQN | infeasible | 0,0026 % | 2e-7 | 1e-5 | oui / oui / oui | 38 | 165 s |
+| Cs simple | HomeoQN | random | 0,0000 % | 6e-7 | 6e-6 | oui / oui / oui | 24 | 113 s |
+| Cs simple | HomeoQN | random2 | 0,0002 % | 9e-7 | 2e-5 | oui / oui / oui | 24 | 119 s |
+| Cs simple | HomeoQN | random3 | 0,0010 % | 2e-7 | 9e-6 | oui / oui / oui | 39 | 188 s |
+| Cs simple | IPOPT L-BFGS | uniform | 0,0030 % | 1e-9 | 1e-6 | oui / oui / oui | 82 | 508 s |
+| Cs simple | IPOPT L-BFGS | infeasible | 0,0011 % | 4e-8 | 2e-5 | oui / oui / oui | 173 | 900 s (limite) |
+| Cs simple | IPOPT L-BFGS | random | 0,0030 % | 6e-9 | 2e-6 | oui / oui / oui | 94 | 760 s |
+| Cs simple | IPOPT L-BFGS | random2 | 0,0035 % | 1e-8 | 3e-5 | oui / oui / oui | 61 | 326 s |
+| Cs simple | IPOPT L-BFGS | random3 | 0,0013 % | 0 | 2e-5 | oui / oui / oui | 156 | 858 s |
+| Cs simple | HomeoQN-step | uniform | 0,0023 % | 3e-7 | 2e-5 | oui / oui / oui | 28 | 110 s |
+| Cs simple | HomeoQN-step | infeasible | 0,0026 % | 7e-7 | 3e-5 | oui / oui / oui | 38 | 128 s |
+| Cs simple | HomeoQN-step | random | 0,0000 % | 1e-6 | 1e-5 | oui / oui / oui | 23 | 97 s |
+| Cs simple | HomeoQN-step | random2 | 0,0002 % | 8e-7 | 2e-5 | oui / oui / oui | 24 | 106 s |
+| Cs simple | HomeoQN-step | random3 | 0,0011 % | 8e-7 | 3e-5 | oui / oui / oui | 37 | 147 s |
+| Cs encastrée | HomeoQN | uniform | 0,0206 % | 4e-7 | 4e-5 | oui / oui / oui | 75 | 255 s |
+| Cs encastrée | HomeoQN | infeasible | 0,0548 % | 5e-7 | 2e-5 | oui / oui / oui | 41 | 178 s |
+| Cs encastrée | HomeoQN | random | 0,0529 % | 3e-7 | 8e-5 | oui / oui / oui | 54 | 180 s |
+| Cs encastrée | HomeoQN | random2 | 0,0447 % | 2e-7 | 7e-5 | oui / oui / oui | 93 | 300 s |
+| Cs encastrée | HomeoQN | random3 | 0,0528 % | 5e-7 | 1e-4 | oui / oui / oui | 52 | 220 s |
+| Cs encastrée | IPOPT L-BFGS | uniform | 0,0011 % | 9e-9 | 2e-6 | oui / oui / oui | 116 | 600 s |
+| Cs encastrée | IPOPT L-BFGS | infeasible | 0,0020 % | 2e-8 | 1e-6 | oui / oui / oui | 101 | 453 s |
+| Cs encastrée | IPOPT L-BFGS | random | 0,0056 % | 0 | 2e-4 | oui / oui / oui | 161 | 900 s (limite) |
+| Cs encastrée | IPOPT L-BFGS | random2 | 0,0126 % | 9e-9 | 3e-6 | oui / oui / oui | 126 | 691 s |
+| Cs encastrée | IPOPT L-BFGS | random3 | 0,0004 % | 8e-9 | 5e-6 | oui / oui / oui | 145 | 602 s |
+| Cs encastrée | HomeoQN-step | uniform | 0,0205 % | 1e-7 | 2e-5 | oui / oui / oui | 82 | 296 s |
+| Cs encastrée | HomeoQN-step | infeasible | 0,0548 % | 8e-7 | 4e-5 | oui / oui / oui | 41 | 156 s |
+| Cs encastrée | HomeoQN-step | random | 0,0528 % | 4e-7 | 2e-4 | oui / oui / oui | 61 | 197 s |
+| Cs encastrée | HomeoQN-step | random2 | 0,0451 % | 3e-7 | 6e-5 | oui / oui / oui | 55 | 210 s |
+| Cs encastrée | HomeoQN-step | random3 | 0,0529 % | 1e-7 | 7e-5 | oui / oui / oui | 54 | 187 s |
+
 ## Nouvelle validation : instances jamais vues par HomeoQN (`holdout.py`)
 
 La validation d'origine ayant servi au choix de la correction 9da28d8, huit instances ont été ajoutées (SPEC, section 9) : autres appuis et charges, mêmes
@@ -473,6 +531,7 @@ familles. Instances et protocole poussés avant les essais (cba44d3). Une seule 
   IPOPT environ trois fois sur « moteur ». Les répétitions (trois, sur Cs et D) redonnent les mêmes objectifs.
 - **Échecs d'IPOPT** : les quatre treillis, coupés à 900 s après 18 à 45 évaluations.
 - **IPOPT garde un écart plus petit que HomeoQN sur les deux Cs**, comme avant.
+- Résidu KKT des huit références : au plus 4e-7.
 - La référence de B3 mur vient de la reprise du point de HomeoQN-step ; sans elle, 10,39772 (+0,02 %).
 
 **Réussites à n = 100**, tous les départs (trois ; dix pour Cs), 240 s, strict / large :

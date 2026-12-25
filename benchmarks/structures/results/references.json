@@ -741,11 +741,11 @@
  "Cs-clamped-n1024": {
   "kind": "none",
   "lower_bound": null,
-  "value": 0.5953949146055035,
+  "value": 0.59539246330241,
   "how": "",
-  "best_known_by": "IPOPT, SAND from HomeoQN-step",
+  "best_known_by": "reference from HomeoQN-step_random3",
   "violation": 0.0,
-  "kkt": 5.631808739008271e-08,
+  "kkt": 5.662282260082456e-08,
   "kkt_points": 17,
   "kkt_values": [
    0.5953949,
