@@ -1,0 +1,1768 @@
+{
+ "B2-wall-n984": {
+  "reference": {
+   "value": 3.9014199403461656,
+   "by": "reference from random",
+   "violation": 7.82047759884108e-11,
+   "lower_bound": 3.6704594830610455,
+   "kkt": 4.324481635887292e-07,
+   "reference_runs": 8,
+   "feasible": 8,
+   "values": [
+    3.9014199403461656,
+    3.9014199404292893
+   ]
+  },
+  "runs": [
+   {
+    "solver": "ALGENCAN",
+    "start": "uniform",
+    "repeat": 1,
+    "cause": "",
+    "message": "Maximum of iterations reached. The feasibility-",
+    "f": 4.407824331010917,
+    "viol": 8.552931779215456e-05,
+    "kkt": null,
+    "time": 601.727888382,
+    "iterations": [
+     0,
+     200,
+     200,
+     200,
+     200,
+     200,
+     200,
+     200,
+     200,
+     200,
+     200,
+     200,
+     200,
+     200,
+     200
+    ],
+    "counters": {
+     "f": 254243,
+     "c": 254242,
+     "factor": 254204,
+     "rhs": 1416616,
+     "vjp": 454210,
+     "grad": 228523,
+     "jvp": 225671
+    },
+    "solver_commit": null,
+    "started": "2026-12-25T09:49:13Z",
+    "gap": 0.12980002112251965,
+    "tight": "infeasible",
+    "loose": "gap",
+    "one_percent": "gap"
+   },
+   {
+    "solver": "HomeoQN-step",
+    "start": "uniform",
+    "repeat": 1,
+    "cause": "",
+    "message": "converged (predicted decrease at round-off)",
+    "f": 3.9014502512238067,
+    "viol": 4.3981283570637686e-07,
+    "kkt": null,
+    "time": 35.60432980600035,
+    "iterations": [
+     226
+    ],
+    "counters": {
+     "f": 638,
+     "grad": 638,
+     "c": 639,
+     "factor": 638,
+     "rhs": 25831,
+     "vjp": 21065,
+     "jvp": 1522
+    },
+    "solver_commit": "9da28d8",
+    "started": "2026-12-25T09:35:08Z",
+    "gap": 7.769191244344498e-06,
+    "tight": "solved",
+    "loose": "solved",
+    "one_percent": "solved"
+   },
+   {
+    "solver": "HomeoQN",
+    "start": "uniform",
+    "repeat": 1,
+    "cause": "",
+    "message": "converged (predicted decrease at round-off)",
+    "f": 3.9015378335195092,
+    "viol": 5.392727475683756e-07,
+    "kkt": null,
+    "time": 31.410476048999953,
+    "iterations": [
+     163
+    ],
+    "counters": {
+     "f": 415,
+     "grad": 415,
+     "c": 416,
+     "factor": 415,
+     "rhs": 14015,
+     "vjp": 11275,
+     "jvp": 794
+    },
+    "solver_commit": "9da28d8",
+    "started": "2026-12-25T09:48:41Z",
+    "gap": 3.0218016810801274e-05,
+    "tight": "solved",
+    "loose": "solved",
+    "one_percent": "solved"
+   },
+   {
+    "solver": "IPOPT-LBFGS",
+    "start": "uniform",
+    "repeat": 1,
+    "cause": "",
+    "message": "time limit",
+    "f": 3.9061823497590997,
+    "viol": 0.00021762300319405625,
+    "kkt": null,
+    "time": 900.1133520049998,
+    "iterations": [
+     44
+    ],
+    "counters": {
+     "f": 45,
+     "grad": 45,
+     "c": 45,
+     "jac": 47,
+     "factor": 47,
+     "rhs": 92590
+    },
+    "solver_commit": null,
+    "started": "2026-12-25T11:03:22Z",
+    "gap": 0.001220686182403563,
+    "tight": "infeasible",
+    "loose": "infeasible",
+    "one_percent": "solved"
+   },
+   {
+    "solver": "MMA-KS",
+    "start": "uniform",
+    "repeat": 1,
+    "cause": "",
+    "message": "allowables met within 1 %",
+    "f": 5.4743154231736435,
+    "viol": 0.005439281567384269,
+    "kkt": null,
+    "time": 4.344243360999826,
+    "iterations": [
+     200,
+     200,
+     200,
+     71,
+     24
+    ],
+    "counters": {
+     "f": 701,
+     "c": 700,
+     "factor": 696,
+     "rhs": 4169,
+     "vjp": 1390,
+     "grad": 695
+    },
+    "solver_commit": null,
+    "started": "2026-12-25T10:07:50Z",
+    "gap": 0.4031597487267464,
+    "tight": "infeasible",
+    "loose": "infeasible",
+    "one_percent": "gap"
+   }
+  ]
+ },
+ "B2-propped-n992": {
+  "reference": {
+   "value": 3.6757702118515834,
+   "by": "reference from ALGENCAN_uniform",
+   "violation": 2.7806361657667367e-09,
+   "lower_bound": 3.603329117919197,
+   "kkt": 2.368654751110078e-07,
+   "reference_runs": 8,
+   "feasible": 8,
+   "values": [
+    3.6757702118515834,
+    3.6757702118929974
+   ]
+  },
+  "runs": [
+   {
+    "solver": "ALGENCAN",
+    "start": "uniform",
+    "repeat": 1,
+    "cause": "",
+    "message": "Maximum of iterations reached. The feasibility-",
+    "f": 4.257395389525232,
+    "viol": 0.000396323396874676,
+    "kkt": null,
+    "time": 623.8249353649999,
+    "iterations": [
+     0,
+     200,
+     200,
+     200,
+     200,
+     200,
+     200,
+     200,
+     200,
+     200,
+     200,
+     200,
+     200,
+     200,
+     200
+    ],
+    "counters": {
+     "f": 230012,
+     "c": 230011,
+     "factor": 229908,
+     "rhs": 1292471,
+     "vjp": 416677,
+     "grad": 209758,
+     "jvp": 206903
+    },
+    "solver_commit": null,
+    "started": "2026-12-25T10:30:39Z",
+    "gap": 0.1582321919358145,
+    "tight": "infeasible",
+    "loose": "infeasible",
+    "one_percent": "gap"
+   },
+   {
+    "solver": "HomeoQN-step",
+    "start": "uniform",
+    "repeat": 1,
+    "cause": "",
+    "message": "converged (predicted decrease at round-off)",
+    "f": 3.6757832896259766,
+    "viol": 1.871800492381226e-09,
+    "kkt": null,
+    "time": 49.70678244100054,
+    "iterations": [
+     113
+    ],
+    "counters": {
+     "f": 267,
+     "grad": 267,
+     "c": 268,
+     "factor": 267,
+     "rhs": 23433,
+     "vjp": 21255,
+     "jvp": 710
+    },
+    "solver_commit": "9da28d8",
+    "started": "2026-12-25T10:41:14Z",
+    "gap": 3.557832410461259e-06,
+    "tight": "solved",
+    "loose": "solved",
+    "one_percent": "solved"
+   },
+   {
+    "solver": "HomeoQN",
+    "start": "uniform",
+    "repeat": 1,
+    "cause": "",
+    "message": "converged (predicted decrease at round-off)",
+    "f": 3.675783351895105,
+    "viol": 2.3477215926881456e-07,
+    "kkt": null,
+    "time": 63.80826705200025,
+    "iterations": [
+     77
+    ],
+    "counters": {
+     "f": 182,
+     "grad": 182,
+     "c": 183,
+     "factor": 182,
+     "rhs": 16082,
+     "vjp": 14826,
+     "jvp": 370
+    },
+    "solver_commit": "9da28d8",
+    "started": "2026-12-25T09:33:50Z",
+    "gap": 3.574772840631013e-06,
+    "tight": "solved",
+    "loose": "solved",
+    "one_percent": "solved"
+   },
+   {
+    "solver": "IPOPT-LBFGS",
+    "start": "uniform",
+    "repeat": 1,
+    "cause": "",
+    "message": "time limit",
+    "f": 3.698460899388608,
+    "viol": 0.008763327098477047,
+    "kkt": null,
+    "time": 900.1197788109998,
+    "iterations": [
+     38
+    ],
+    "counters": {
+     "f": 38,
+     "grad": 39,
+     "c": 38,
+     "jac": 41,
+     "factor": 40,
+     "rhs": 81424
+    },
+    "solver_commit": null,
+    "started": "2026-12-25T09:33:41Z",
+    "gap": 0.006173042989429556,
+    "tight": "infeasible",
+    "loose": "infeasible",
+    "one_percent": "solved"
+   },
+   {
+    "solver": "MMA-KS",
+    "start": "uniform",
+    "repeat": 1,
+    "cause": "",
+    "message": "allowables met within 1 %",
+    "f": 3.8925698061911116,
+    "viol": 0.0007466023533384547,
+    "kkt": null,
+    "time": 3.3057955180001954,
+    "iterations": [
+     200,
+     200,
+     91,
+     63,
+     108,
+     9
+    ],
+    "counters": {
+     "f": 678,
+     "c": 677,
+     "factor": 672,
+     "rhs": 4026,
+     "vjp": 1342,
+     "grad": 671
+    },
+    "solver_commit": null,
+    "started": "2026-12-25T10:42:12Z",
+    "gap": 0.05898072562874401,
+    "tight": "infeasible",
+    "loose": "infeasible",
+    "one_percent": "gap"
+   }
+  ]
+ },
+ "B3-wall-n984": {
+  "reference": {
+   "value": 10.395417928425012,
+   "by": "reference from HomeoQN-step_uniform",
+   "violation": 2.0640090331314198e-11,
+   "lower_bound": 3.6704594830610455,
+   "kkt": 2.6092740488117384e-08,
+   "reference_runs": 8,
+   "feasible": 8,
+   "values": [
+    10.395417928425012,
+    10.399340052534702
+   ]
+  },
+  "runs": [
+   {
+    "solver": "ALGENCAN",
+    "start": "uniform",
+    "repeat": 1,
+    "cause": "",
+    "message": "Maximum of iterations reached. The feasibility-",
+    "f": 10.963058879775515,
+    "viol": 0.00011665250699996466,
+    "kkt": null,
+    "time": 451.0677037410005,
+    "iterations": [
+     0,
+     200,
+     200,
+     200,
+     200,
+     200,
+     200,
+     200,
+     200,
+     200,
+     200,
+     200,
+     200,
+     200,
+     200
+    ],
+    "counters": {
+     "f": 187531,
+     "c": 187530,
+     "factor": 187493,
+     "rhs": 1057498,
+     "vjp": 341269,
+     "grad": 172052,
+     "jvp": 169201
+    },
+    "solver_commit": null,
+    "started": "2026-12-25T09:58:06Z",
+    "gap": 0.05460491874966933,
+    "tight": "infeasible",
+    "loose": "infeasible",
+    "one_percent": "gap"
+   },
+   {
+    "solver": "HomeoQN-step",
+    "start": "uniform",
+    "repeat": 1,
+    "cause": "",
+    "message": "converged (predicted decrease at round-off)",
+    "f": 10.396348147226785,
+    "viol": 6.41906640341805e-09,
+    "kkt": null,
+    "time": 70.50931921999927,
+    "iterations": [
+     33
+    ],
+    "counters": {
+     "f": 53,
+     "grad": 53,
+     "c": 54,
+     "factor": 53,
+     "rhs": 22972,
+     "vjp": 22434,
+     "jvp": 184
+    },
+    "solver_commit": "9da28d8",
+    "started": "2026-12-25T10:06:40Z",
+    "gap": 8.948354055404728e-05,
+    "tight": "solved",
+    "loose": "solved",
+    "one_percent": "solved"
+   },
+   {
+    "solver": "HomeoQN",
+    "start": "uniform",
+    "repeat": 1,
+    "cause": "",
+    "message": "converged (predicted decrease at round-off)",
+    "f": 10.396348102020152,
+    "viol": 2.0775612369350327e-08,
+    "kkt": null,
+    "time": 62.07005411999944,
+    "iterations": [
+     34
+    ],
+    "counters": {
+     "f": 60,
+     "grad": 60,
+     "c": 61,
+     "factor": 60,
+     "rhs": 23077,
+     "vjp": 22557,
+     "jvp": 167
+    },
+    "solver_commit": "9da28d8",
+    "started": "2026-12-25T10:09:21Z",
+    "gap": 8.947919184643105e-05,
+    "tight": "solved",
+    "loose": "solved",
+    "one_percent": "solved"
+   },
+   {
+    "solver": "IPOPT-LBFGS",
+    "start": "uniform",
+    "repeat": 1,
+    "cause": "",
+    "message": "time limit",
+    "f": 10.72840228890501,
+    "viol": 0.0,
+    "kkt": null,
+    "time": 900.0991985640001,
+    "iterations": [
+     19
+    ],
+    "counters": {
+     "f": 19,
+     "grad": 20,
+     "c": 19,
+     "jac": 22,
+     "factor": 21,
+     "rhs": 43338
+    },
+    "solver_commit": null,
+    "started": "2026-12-25T09:18:50Z",
+    "gap": 0.03203183967904666,
+    "tight": "gap",
+    "loose": "gap",
+    "one_percent": "gap"
+   },
+   {
+    "solver": "MMA-KS",
+    "start": "uniform",
+    "repeat": 1,
+    "cause": "",
+    "message": "allowables met within 1 %",
+    "f": 17.113010237933583,
+    "viol": 0.00900816303633184,
+    "kkt": null,
+    "time": 5.207443301999774,
+    "iterations": [
+     200,
+     200,
+     200,
+     176,
+     78,
+     72,
+     53,
+     15,
+     52
+    ],
+    "counters": {
+     "f": 1056,
+     "c": 1055,
+     "factor": 1047,
+     "rhs": 8366,
+     "vjp": 3138,
+     "grad": 1046
+    },
+    "solver_commit": null,
+    "started": "2026-12-25T10:42:16Z",
+    "gap": 0.6462070458119946,
+    "tight": "infeasible",
+    "loose": "infeasible",
+    "one_percent": "gap"
+   }
+  ]
+ },
+ "B3-propped-n992": {
+  "reference": {
+   "value": 10.417294567974531,
+   "by": "reference from random",
+   "violation": 0.0,
+   "lower_bound": 3.603329117919197,
+   "kkt": 3.0353202072639566e-08,
+   "reference_runs": 8,
+   "feasible": 8,
+   "values": [
+    10.417294567974531,
+    10.437055970489991
+   ]
+  },
+  "runs": [
+   {
+    "solver": "ALGENCAN",
+    "start": "uniform",
+    "repeat": 1,
+    "cause": "",
+    "message": "time limit",
+    "f": 11.194682447668072,
+    "viol": 6.29386815859112e-07,
+    "kkt": null,
+    "time": 900.0029527960005,
+    "iterations": [
+     0,
+     200,
+     200,
+     200,
+     200,
+     200,
+     200,
+     200,
+     200,
+     200
+    ],
+    "counters": {
+     "f": 303039,
+     "c": 303038,
+     "factor": 303014,
+     "rhs": 1756680,
+     "vjp": 575355,
+     "grad": 288683,
+     "jvp": 286662
+    },
+    "solver_commit": null,
+    "started": "2026-12-25T10:45:27Z",
+    "gap": 0.07462473818139226,
+    "tight": "gap",
+    "loose": "gap",
+    "one_percent": "gap"
+   },
+   {
+    "solver": "HomeoQN-step",
+    "start": "uniform",
+    "repeat": 1,
+    "cause": "",
+    "message": "converged (predicted decrease at round-off)",
+    "f": 10.419809408294824,
+    "viol": 5.151477553561046e-09,
+    "kkt": null,
+    "time": 140.38361381600043,
+    "iterations": [
+     34
+    ],
+    "counters": {
+     "f": 58,
+     "grad": 58,
+     "c": 59,
+     "factor": 58,
+     "rhs": 23748,
+     "vjp": 23202,
+     "jvp": 182
+    },
+    "solver_commit": "9da28d8",
+    "started": "2026-12-25T11:01:01Z",
+    "gap": 0.00024141011890210784,
+    "tight": "solved",
+    "loose": "solved",
+    "one_percent": "solved"
+   },
+   {
+    "solver": "HomeoQN",
+    "start": "uniform",
+    "repeat": 1,
+    "cause": "",
+    "message": "converged (predicted decrease at round-off)",
+    "f": 10.419810087969832,
+    "viol": 4.909367198793063e-08,
+    "kkt": null,
+    "time": 73.05454964599994,
+    "iterations": [
+     34
+    ],
+    "counters": {
+     "f": 54,
+     "grad": 54,
+     "c": 55,
+     "factor": 54,
+     "rhs": 23610,
+     "vjp": 23060,
+     "jvp": 188
+    },
+    "solver_commit": "9da28d8",
+    "started": "2026-12-25T10:08:08Z",
+    "gap": 0.00024147536377006062,
+    "tight": "solved",
+    "loose": "solved",
+    "one_percent": "solved"
+   },
+   {
+    "solver": "IPOPT-LBFGS",
+    "start": "uniform",
+    "repeat": 1,
+    "cause": "",
+    "message": "time limit",
+    "f": 11.098059887292134,
+    "viol": 0.0,
+    "kkt": null,
+    "time": 900.1283314789998,
+    "iterations": [
+     18
+    ],
+    "counters": {
+     "f": 18,
+     "grad": 19,
+     "c": 18,
+     "jac": 21,
+     "factor": 20,
+     "rhs": 41704
+    },
+    "solver_commit": null,
+    "started": "2026-12-25T10:07:55Z",
+    "gap": 0.06534953148108635,
+    "tight": "gap",
+    "loose": "gap",
+    "one_percent": "gap"
+   },
+   {
+    "solver": "MMA-KS",
+    "start": "uniform",
+    "repeat": 1,
+    "cause": "",
+    "message": "allowables met within 1 %",
+    "f": 12.863827124749657,
+    "viol": 0.0005368778893184434,
+    "kkt": null,
+    "time": 2.434933649999948,
+    "iterations": [
+     200,
+     200,
+     160,
+     11
+    ],
+    "counters": {
+     "f": 576,
+     "c": 575,
+     "factor": 572,
+     "rhs": 4566,
+     "vjp": 1713,
+     "grad": 571
+    },
+    "solver_commit": null,
+    "started": "2026-12-25T10:42:10Z",
+    "gap": 0.23485296885972695,
+    "tight": "infeasible",
+    "loose": "infeasible",
+    "one_percent": "gap"
+   }
+  ]
+ },
+ "Cs-mixed-n1024": {
+  "reference": {
+   "value": 0.7128806396109008,
+   "by": "reference from infeasible",
+   "violation": 0.0,
+   "lower_bound": null,
+   "kkt": 5.441633910769451e-08,
+   "reference_runs": 14,
+   "feasible": 14,
+   "values": [
+    0.7128806396109008,
+    0.7129536125744068
+   ]
+  },
+  "runs": [
+   {
+    "solver": "ALGENCAN",
+    "start": "uniform",
+    "repeat": 1,
+    "cause": "",
+    "message": "time limit",
+    "f": 0.7287986712867365,
+    "viol": 1.8953236675211005e-05,
+    "kkt": null,
+    "time": 900.0067209429999,
+    "iterations": [
+     0,
+     200,
+     200,
+     200
+    ],
+    "counters": {
+     "f": 46460,
+     "c": 46459,
+     "factor": 46230,
+     "rhs": 137487,
+     "vjp": 91270,
+     "grad": 45635,
+     "jvp": 44775
+    },
+    "solver_commit": null,
+    "started": "2026-12-25T10:14:36Z",
+    "gap": 0.02232916815432673,
+    "tight": "infeasible",
+    "loose": "gap",
+    "one_percent": "gap"
+   },
+   {
+    "solver": "HomeoQN-step",
+    "start": "uniform",
+    "repeat": 1,
+    "cause": "",
+    "message": "converged (predicted decrease at round-off)",
+    "f": 0.7129625186073685,
+    "viol": 5.595169847438797e-07,
+    "kkt": null,
+    "time": 388.73947930099985,
+    "iterations": [
+     69
+    ],
+    "counters": {
+     "f": 74,
+     "grad": 74,
+     "c": 75,
+     "factor": 74,
+     "rhs": 41938,
+     "vjp": 41617,
+     "jvp": 247
+    },
+    "solver_commit": "9da28d8",
+    "started": "2026-12-25T10:26:49Z",
+    "gap": 0.00011485652985676609,
+    "tight": "solved",
+    "loose": "solved",
+    "one_percent": "solved"
+   },
+   {
+    "solver": "HomeoQN",
+    "start": "uniform",
+    "repeat": 1,
+    "cause": "",
+    "message": "converged (predicted decrease at round-off)",
+    "f": 0.7129568327001135,
+    "viol": 4.113430720487088e-07,
+    "kkt": null,
+    "time": 262.79743121799993,
+    "iterations": [
+     63
+    ],
+    "counters": {
+     "f": 65,
+     "grad": 65,
+     "c": 66,
+     "factor": 65,
+     "rhs": 38583,
+     "vjp": 38288,
+     "jvp": 230
+    },
+    "solver_commit": "9da28d8",
+    "started": "2026-12-25T09:53:44Z",
+    "gap": 0.00010688057015295627,
+    "tight": "solved",
+    "loose": "solved",
+    "one_percent": "solved"
+   },
+   {
+    "solver": "HomeoQN",
+    "start": "uniform",
+    "repeat": 2,
+    "cause": "",
+    "message": "converged (predicted decrease at round-off)",
+    "f": 0.7129568327001135,
+    "viol": 4.113430720487088e-07,
+    "kkt": null,
+    "time": 253.00169262800046,
+    "iterations": [
+     63
+    ],
+    "counters": {
+     "f": 65,
+     "grad": 65,
+     "c": 66,
+     "factor": 65,
+     "rhs": 38583,
+     "vjp": 38288,
+     "jvp": 230
+    },
+    "solver_commit": "9da28d8",
+    "started": "2026-12-25T10:10:23Z",
+    "gap": 0.00010688057015295627,
+    "tight": "solved",
+    "loose": "solved",
+    "one_percent": "solved"
+   },
+   {
+    "solver": "HomeoQN",
+    "start": "uniform",
+    "repeat": 3,
+    "cause": "",
+    "message": "converged (predicted decrease at round-off)",
+    "f": 0.7129568327001135,
+    "viol": 4.113430720487088e-07,
+    "kkt": null,
+    "time": 276.5457118429995,
+    "iterations": [
+     63
+    ],
+    "counters": {
+     "f": 65,
+     "grad": 65,
+     "c": 66,
+     "factor": 65,
+     "rhs": 38583,
+     "vjp": 38288,
+     "jvp": 230
+    },
+    "solver_commit": "9da28d8",
+    "started": "2026-12-25T10:42:21Z",
+    "gap": 0.00010688057015295627,
+    "tight": "solved",
+    "loose": "solved",
+    "one_percent": "solved"
+   },
+   {
+    "solver": "IPOPT-LBFGS",
+    "start": "uniform",
+    "repeat": 1,
+    "cause": "",
+    "message": "Algorithm terminated successfully at a locally optimal point, satisfying the convergence tolerances (can be specified by options).",
+    "f": 0.7129147059192423,
+    "viol": 7.50009743200053e-09,
+    "kkt": null,
+    "time": 601.6441919600002,
+    "iterations": [
+     101
+    ],
+    "counters": {
+     "f": 104,
+     "grad": 102,
+     "c": 104,
+     "jac": 104,
+     "factor": 106,
+     "rhs": 106602
+    },
+    "solver_commit": null,
+    "started": "2026-12-25T11:19:01Z",
+    "gap": 4.77868333752518e-05,
+    "tight": "solved",
+    "loose": "solved",
+    "one_percent": "solved"
+   },
+   {
+    "solver": "IPOPT-LBFGS",
+    "start": "uniform",
+    "repeat": 2,
+    "cause": "",
+    "message": "Algorithm terminated successfully at a locally optimal point, satisfying the convergence tolerances (can be specified by options).",
+    "f": 0.7129147059192423,
+    "viol": 7.50009743200053e-09,
+    "kkt": null,
+    "time": 589.9224017249999,
+    "iterations": [
+     101
+    ],
+    "counters": {
+     "f": 104,
+     "grad": 102,
+     "c": 104,
+     "jac": 104,
+     "factor": 106,
+     "rhs": 106602
+    },
+    "solver_commit": null,
+    "started": "2026-12-25T10:46:58Z",
+    "gap": 4.77868333752518e-05,
+    "tight": "solved",
+    "loose": "solved",
+    "one_percent": "solved"
+   },
+   {
+    "solver": "IPOPT-LBFGS",
+    "start": "uniform",
+    "repeat": 3,
+    "cause": "",
+    "message": "Algorithm terminated successfully at a locally optimal point, satisfying the convergence tolerances (can be specified by options).",
+    "f": 0.7129147059192423,
+    "viol": 7.50009743200053e-09,
+    "kkt": null,
+    "time": 562.0816626220003,
+    "iterations": [
+     101
+    ],
+    "counters": {
+     "f": 104,
+     "grad": 102,
+     "c": 104,
+     "jac": 104,
+     "factor": 106,
+     "rhs": 106602
+    },
+    "solver_commit": null,
+    "started": "2026-12-25T11:12:06Z",
+    "gap": 4.77868333752518e-05,
+    "tight": "solved",
+    "loose": "solved",
+    "one_percent": "solved"
+   }
+  ]
+ },
+ "Cs-strip-n1024": {
+  "reference": {
+   "value": 0.8898600070261423,
+   "by": "reference from IPOPT-LBFGS_uniform",
+   "violation": 0.0,
+   "lower_bound": null,
+   "kkt": 5.119437927309769e-08,
+   "reference_runs": 14,
+   "feasible": 14,
+   "values": [
+    0.8898600070261423,
+    0.8899520407778427
+   ]
+  },
+  "runs": [
+   {
+    "solver": "ALGENCAN",
+    "start": "uniform",
+    "repeat": 1,
+    "cause": "",
+    "message": "time limit",
+    "f": 0.8938275535207556,
+    "viol": 1.7923109491662835e-05,
+    "kkt": null,
+    "time": 900.005795175,
+    "iterations": [
+     0,
+     200,
+     200,
+     200
+    ],
+    "counters": {
+     "f": 46843,
+     "c": 46842,
+     "factor": 46590,
+     "rhs": 138473,
+     "vjp": 91896,
+     "grad": 45948,
+     "jvp": 45021
+    },
+    "solver_commit": null,
+    "started": "2026-12-25T09:35:58Z",
+    "gap": 0.004458618730234454,
+    "tight": "infeasible",
+    "loose": "solved",
+    "one_percent": "solved"
+   },
+   {
+    "solver": "HomeoQN-step",
+    "start": "uniform",
+    "repeat": 1,
+    "cause": "",
+    "message": "converged (predicted decrease at round-off)",
+    "f": 0.8899558713779594,
+    "viol": 8.373713789033843e-08,
+    "kkt": null,
+    "time": 253.2047861179999,
+    "iterations": [
+     41
+    ],
+    "counters": {
+     "f": 42,
+     "grad": 42,
+     "c": 43,
+     "factor": 42,
+     "rhs": 32939,
+     "vjp": 32727,
+     "jvp": 170
+    },
+    "solver_commit": "9da28d8",
+    "started": "2026-12-25T10:56:48Z",
+    "gap": 0.00010772970024519601,
+    "tight": "solved",
+    "loose": "solved",
+    "one_percent": "solved"
+   },
+   {
+    "solver": "HomeoQN",
+    "start": "uniform",
+    "repeat": 1,
+    "cause": "",
+    "message": "converged (predicted decrease at round-off)",
+    "f": 0.8899674281500651,
+    "viol": 5.403672798109938e-07,
+    "kkt": null,
+    "time": 220.06854805799958,
+    "iterations": [
+     40
+    ],
+    "counters": {
+     "f": 41,
+     "grad": 41,
+     "c": 42,
+     "factor": 41,
+     "rhs": 31840,
+     "vjp": 31638,
+     "jvp": 161
+    },
+    "solver_commit": "9da28d8",
+    "started": "2026-12-25T10:22:55Z",
+    "gap": 0.00012071688026726868,
+    "tight": "solved",
+    "loose": "solved",
+    "one_percent": "solved"
+   },
+   {
+    "solver": "HomeoQN",
+    "start": "uniform",
+    "repeat": 2,
+    "cause": "",
+    "message": "converged (predicted decrease at round-off)",
+    "f": 0.8899674281500651,
+    "viol": 5.403672798109938e-07,
+    "kkt": null,
+    "time": 179.79448616799982,
+    "iterations": [
+     40
+    ],
+    "counters": {
+     "f": 41,
+     "grad": 41,
+     "c": 42,
+     "factor": 41,
+     "rhs": 31840,
+     "vjp": 31638,
+     "jvp": 161
+    },
+    "solver_commit": "9da28d8",
+    "started": "2026-12-25T09:18:50Z",
+    "gap": 0.00012071688026726868,
+    "tight": "solved",
+    "loose": "solved",
+    "one_percent": "solved"
+   },
+   {
+    "solver": "HomeoQN",
+    "start": "uniform",
+    "repeat": 3,
+    "cause": "",
+    "message": "converged (predicted decrease at round-off)",
+    "f": 0.8899674281500651,
+    "viol": 5.403672798109938e-07,
+    "kkt": null,
+    "time": 178.13589653300005,
+    "iterations": [
+     40
+    ],
+    "counters": {
+     "f": 41,
+     "grad": 41,
+     "c": 42,
+     "factor": 41,
+     "rhs": 31840,
+     "vjp": 31638,
+     "jvp": 161
+    },
+    "solver_commit": "9da28d8",
+    "started": "2026-12-25T10:42:29Z",
+    "gap": 0.00012071688026726868,
+    "tight": "solved",
+    "loose": "solved",
+    "one_percent": "solved"
+   },
+   {
+    "solver": "IPOPT-LBFGS",
+    "start": "uniform",
+    "repeat": 1,
+    "cause": "",
+    "message": "Algorithm terminated successfully at a locally optimal point, satisfying the convergence tolerances (can be specified by options).",
+    "f": 0.8899242067907955,
+    "viol": 0.0,
+    "kkt": null,
+    "time": 698.4807616910002,
+    "iterations": [
+     114
+    ],
+    "counters": {
+     "f": 114,
+     "grad": 115,
+     "c": 114,
+     "jac": 117,
+     "factor": 116,
+     "rhs": 119924
+    },
+    "solver_commit": null,
+    "started": "2026-12-25T11:00:27Z",
+    "gap": 7.214591525217529e-05,
+    "tight": "solved",
+    "loose": "solved",
+    "one_percent": "solved"
+   },
+   {
+    "solver": "IPOPT-LBFGS",
+    "start": "uniform",
+    "repeat": 2,
+    "cause": "",
+    "message": "Algorithm terminated successfully at a locally optimal point, satisfying the convergence tolerances (can be specified by options).",
+    "f": 0.8899242067907955,
+    "viol": 0.0,
+    "kkt": null,
+    "time": 577.6525238290001,
+    "iterations": [
+     114
+    ],
+    "counters": {
+     "f": 114,
+     "grad": 115,
+     "c": 114,
+     "jac": 117,
+     "factor": 116,
+     "rhs": 119924
+    },
+    "solver_commit": null,
+    "started": "2026-12-25T09:24:03Z",
+    "gap": 7.214591525217529e-05,
+    "tight": "solved",
+    "loose": "solved",
+    "one_percent": "solved"
+   },
+   {
+    "solver": "IPOPT-LBFGS",
+    "start": "uniform",
+    "repeat": 3,
+    "cause": "",
+    "message": "Algorithm terminated successfully at a locally optimal point, satisfying the convergence tolerances (can be specified by options).",
+    "f": 0.8899242067907955,
+    "viol": 0.0,
+    "kkt": null,
+    "time": 532.3589727070002,
+    "iterations": [
+     114
+    ],
+    "counters": {
+     "f": 114,
+     "grad": 115,
+     "c": 114,
+     "jac": 117,
+     "factor": 116,
+     "rhs": 119924
+    },
+    "solver_commit": null,
+    "started": "2026-12-25T10:33:17Z",
+    "gap": 7.214591525217529e-05,
+    "tight": "solved",
+    "loose": "solved",
+    "one_percent": "solved"
+   }
+  ]
+ },
+ "D-midspan-n960": {
+  "reference": {
+   "value": 381.7493690261124,
+   "by": "reference from ALGENCAN_uniform",
+   "violation": 1.0989219312307341e-08,
+   "lower_bound": null,
+   "kkt": 7.169314733689491e-10,
+   "reference_runs": 8,
+   "feasible": 8,
+   "values": [
+    381.7493690261124,
+    381.74936942159974
+   ]
+  },
+  "runs": [
+   {
+    "solver": "ALGENCAN",
+    "start": "uniform",
+    "repeat": 1,
+    "cause": "",
+    "message": "Maximum of iterations reached. The feasibility-",
+    "f": 383.3656527465553,
+    "viol": 3.0004971442787465e-05,
+    "kkt": null,
+    "time": 79.29598984400036,
+    "iterations": [
+     0,
+     200,
+     200,
+     200,
+     200,
+     200,
+     200,
+     200,
+     200,
+     200,
+     200,
+     200,
+     200,
+     200,
+     200
+    ],
+    "counters": {
+     "f": 112215,
+     "c": 112214,
+     "vjp": 169454,
+     "grad": 86143,
+     "jvp": 83295
+    },
+    "solver_commit": null,
+    "started": "2026-12-25T10:04:48Z",
+    "gap": 0.0042338870777083315,
+    "tight": "infeasible",
+    "loose": "solved",
+    "one_percent": "solved"
+   },
+   {
+    "solver": "HomeoQN-step",
+    "start": "uniform",
+    "repeat": 1,
+    "cause": "",
+    "message": "converged (predicted decrease at round-off)",
+    "f": 381.749370258779,
+    "viol": 2.1212493539479738e-08,
+    "kkt": null,
+    "time": 12.22296302199993,
+    "iterations": [
+     79
+    ],
+    "counters": {
+     "f": 80,
+     "grad": 80,
+     "c": 81,
+     "vjp": 32735,
+     "jvp": 298
+    },
+    "solver_commit": "9da28d8",
+    "started": "2026-12-25T10:42:04Z",
+    "gap": 3.228994405191088e-09,
+    "tight": "solved",
+    "loose": "solved",
+    "one_percent": "solved"
+   },
+   {
+    "solver": "HomeoQN",
+    "start": "uniform",
+    "repeat": 1,
+    "cause": "",
+    "message": "converged (predicted decrease at round-off)",
+    "f": 381.7493701625249,
+    "viol": 1.8146494884518916e-07,
+    "kkt": null,
+    "time": 17.06314432199997,
+    "iterations": [
+     79
+    ],
+    "counters": {
+     "f": 80,
+     "grad": 80,
+     "c": 81,
+     "vjp": 32817,
+     "jvp": 299
+    },
+    "solver_commit": "9da28d8",
+    "started": "2026-12-25T10:29:36Z",
+    "gap": 2.9768549847375425e-09,
+    "tight": "solved",
+    "loose": "solved",
+    "one_percent": "solved"
+   },
+   {
+    "solver": "HomeoQN",
+    "start": "uniform",
+    "repeat": 2,
+    "cause": "",
+    "message": "converged (predicted decrease at round-off)",
+    "f": 381.7493701625249,
+    "viol": 1.8146494884518916e-07,
+    "kkt": null,
+    "time": 11.708987295000043,
+    "iterations": [
+     79
+    ],
+    "counters": {
+     "f": 80,
+     "grad": 80,
+     "c": 81,
+     "vjp": 32817,
+     "jvp": 299
+    },
+    "solver_commit": "9da28d8",
+    "started": "2026-12-25T10:42:17Z",
+    "gap": 2.9768549847375425e-09,
+    "tight": "solved",
+    "loose": "solved",
+    "one_percent": "solved"
+   },
+   {
+    "solver": "HomeoQN",
+    "start": "uniform",
+    "repeat": 3,
+    "cause": "",
+    "message": "converged (predicted decrease at round-off)",
+    "f": 381.7493701625249,
+    "viol": 1.8146494884518916e-07,
+    "kkt": null,
+    "time": 14.381050937000055,
+    "iterations": [
+     79
+    ],
+    "counters": {
+     "f": 80,
+     "grad": 80,
+     "c": 81,
+     "vjp": 32817,
+     "jvp": 299
+    },
+    "solver_commit": "9da28d8",
+    "started": "2026-12-25T09:34:54Z",
+    "gap": 2.9768549847375425e-09,
+    "tight": "solved",
+    "loose": "solved",
+    "one_percent": "solved"
+   },
+   {
+    "solver": "IPOPT-LBFGS",
+    "start": "uniform",
+    "repeat": 1,
+    "cause": "",
+    "message": "Algorithm terminated successfully at a locally optimal point, satisfying the convergence tolerances (can be specified by options).",
+    "f": 381.7493690261807,
+    "viol": 1.099104518509364e-08,
+    "kkt": null,
+    "time": 132.41654149700003,
+    "iterations": [
+     51
+    ],
+    "counters": {
+     "f": 51,
+     "grad": 52,
+     "c": 51,
+     "jac": 54,
+     "factor": 0,
+     "rhs": 0
+    },
+    "solver_commit": null,
+    "started": "2026-12-25T09:21:50Z",
+    "gap": 1.7896795156957523e-13,
+    "tight": "solved",
+    "loose": "solved",
+    "one_percent": "solved"
+   },
+   {
+    "solver": "IPOPT-LBFGS",
+    "start": "uniform",
+    "repeat": 2,
+    "cause": "",
+    "message": "Algorithm terminated successfully at a locally optimal point, satisfying the convergence tolerances (can be specified by options).",
+    "f": 381.7493690261807,
+    "viol": 1.099104518509364e-08,
+    "kkt": null,
+    "time": 118.50342347599963,
+    "iterations": [
+     51
+    ],
+    "counters": {
+     "f": 51,
+     "grad": 52,
+     "c": 51,
+     "jac": 54,
+     "factor": 0,
+     "rhs": 0
+    },
+    "solver_commit": null,
+    "started": "2026-12-25T10:06:09Z",
+    "gap": 1.7896795156957523e-13,
+    "tight": "solved",
+    "loose": "solved",
+    "one_percent": "solved"
+   },
+   {
+    "solver": "IPOPT-LBFGS",
+    "start": "uniform",
+    "repeat": 3,
+    "cause": "",
+    "message": "Algorithm terminated successfully at a locally optimal point, satisfying the convergence tolerances (can be specified by options).",
+    "f": 381.7493690261807,
+    "viol": 1.099104518509364e-08,
+    "kkt": null,
+    "time": 165.44812622500012,
+    "iterations": [
+     51
+    ],
+    "counters": {
+     "f": 51,
+     "grad": 52,
+     "c": 51,
+     "jac": 54,
+     "factor": 0,
+     "rhs": 0
+    },
+    "solver_commit": null,
+    "started": "2026-12-25T09:50:58Z",
+    "gap": 1.7896795156957523e-13,
+    "tight": "solved",
+    "loose": "solved",
+    "one_percent": "solved"
+   },
+   {
+    "solver": "MMA-KS",
+    "start": "uniform",
+    "repeat": 1,
+    "cause": "",
+    "message": "allowables met within 1 %",
+    "f": 383.2629273067698,
+    "viol": 1.1028466957441196e-06,
+    "kkt": null,
+    "time": 1.2329810500000349,
+    "iterations": [
+     200,
+     200,
+     64
+    ],
+    "counters": {
+     "f": 468,
+     "c": 467,
+     "vjp": 2320,
+     "grad": 464
+    },
+    "solver_commit": null,
+    "started": "2026-12-25T09:24:02Z",
+    "gap": 0.00396479576251485,
+    "tight": "infeasible",
+    "loose": "solved",
+    "one_percent": "solved"
+   }
+  ]
+ },
+ "D-engine-n960": {
+  "reference": {
+   "value": 730.3240832200988,
+   "by": "reference from IPOPT-LBFGS_uniform",
+   "violation": 1.0072366940505617e-08,
+   "lower_bound": null,
+   "kkt": 1.0079237444671207e-10,
+   "reference_runs": 8,
+   "feasible": 8,
+   "values": [
+    730.3240832200988,
+    730.3240863174788
+   ]
+  },
+  "runs": [
+   {
+    "solver": "ALGENCAN",
+    "start": "uniform",
+    "repeat": 1,
+    "cause": "",
+    "message": "Maximum of iterations reached. The feasibility-",
+    "f": 747.7983795979095,
+    "viol": 0.0011523658671253045,
+    "kkt": null,
+    "time": 333.3370122430001,
+    "iterations": [
+     0,
+     200,
+     200,
+     200,
+     200,
+     200,
+     200,
+     200,
+     200,
+     200,
+     200,
+     200,
+     21,
+     200,
+     200
+    ],
+    "counters": {
+     "f": 384079,
+     "c": 384078,
+     "vjp": 703700,
+     "grad": 353176,
+     "jvp": 350508
+    },
+    "solver_commit": null,
+    "started": "2026-12-25T09:59:14Z",
+    "gap": 0.02392677001799548,
+    "tight": "infeasible",
+    "loose": "infeasible",
+    "one_percent": "gap"
+   },
+   {
+    "solver": "HomeoQN-step",
+    "start": "uniform",
+    "repeat": 1,
+    "cause": "",
+    "message": "converged (predicted decrease at round-off)",
+    "f": 730.3240832653203,
+    "viol": 1.1771848029695775e-07,
+    "kkt": null,
+    "time": 39.35410091199992,
+    "iterations": [
+     55
+    ],
+    "counters": {
+     "f": 60,
+     "grad": 60,
+     "c": 61,
+     "vjp": 29552,
+     "jvp": 296
+    },
+    "solver_commit": "9da28d8",
+    "started": "2026-12-25T11:18:22Z",
+    "gap": 6.191958057399916e-11,
+    "tight": "solved",
+    "loose": "solved",
+    "one_percent": "solved"
+   },
+   {
+    "solver": "HomeoQN",
+    "start": "uniform",
+    "repeat": 1,
+    "cause": "",
+    "message": "converged (predicted decrease at round-off)",
+    "f": 730.3240848790111,
+    "viol": 6.591923407128775e-08,
+    "kkt": null,
+    "time": 46.19347177899999,
+    "iterations": [
+     57
+    ],
+    "counters": {
+     "f": 59,
+     "grad": 59,
+     "c": 60,
+     "vjp": 30630,
+     "jvp": 314
+    },
+    "solver_commit": "9da28d8",
+    "started": "2026-12-25T10:29:53Z",
+    "gap": 2.2714741199081345e-09,
+    "tight": "solved",
+    "loose": "solved",
+    "one_percent": "solved"
+   },
+   {
+    "solver": "HomeoQN",
+    "start": "uniform",
+    "repeat": 2,
+    "cause": "",
+    "message": "converged (predicted decrease at round-off)",
+    "f": 730.3240848790111,
+    "viol": 6.591923407128775e-08,
+    "kkt": null,
+    "time": 32.68527299700054,
+    "iterations": [
+     57
+    ],
+    "counters": {
+     "f": 59,
+     "grad": 59,
+     "c": 60,
+     "vjp": 30630,
+     "jvp": 314
+    },
+    "solver_commit": "9da28d8",
+    "started": "2026-12-25T10:06:07Z",
+    "gap": 2.2714741199081345e-09,
+    "tight": "solved",
+    "loose": "solved",
+    "one_percent": "solved"
+   },
+   {
+    "solver": "HomeoQN",
+    "start": "uniform",
+    "repeat": 3,
+    "cause": "",
+    "message": "converged (predicted decrease at round-off)",
+    "f": 730.3240848790111,
+    "viol": 6.591923407128775e-08,
+    "kkt": null,
+    "time": 31.557482053000058,
+    "iterations": [
+     57
+    ],
+    "counters": {
+     "f": 59,
+     "grad": 59,
+     "c": 60,
+     "vjp": 30630,
+     "jvp": 314
+    },
+    "solver_commit": "9da28d8",
+    "started": "2026-12-25T10:05:37Z",
+    "gap": 2.2714741199081345e-09,
+    "tight": "solved",
+    "loose": "solved",
+    "one_percent": "solved"
+   },
+   {
+    "solver": "IPOPT-LBFGS",
+    "start": "uniform",
+    "repeat": 1,
+    "cause": "",
+    "message": "Algorithm terminated successfully at a locally optimal point, satisfying the convergence tolerances (can be specified by options).",
+    "f": 730.3240832201438,
+    "viol": 1.0072651823733736e-08,
+    "kkt": null,
+    "time": 11.188645964999523,
+    "iterations": [
+     53
+    ],
+    "counters": {
+     "f": 53,
+     "grad": 54,
+     "c": 53,
+     "jac": 56,
+     "factor": 0,
+     "rhs": 0
+    },
+    "solver_commit": null,
+    "started": "2026-12-25T10:41:03Z",
+    "gap": 6.17284001691587e-14,
+    "tight": "solved",
+    "loose": "solved",
+    "one_percent": "solved"
+   },
+   {
+    "solver": "IPOPT-LBFGS",
+    "start": "uniform",
+    "repeat": 2,
+    "cause": "",
+    "message": "Algorithm terminated successfully at a locally optimal point, satisfying the convergence tolerances (can be specified by options).",
+    "f": 730.3240832201438,
+    "viol": 1.0072651823733736e-08,
+    "kkt": null,
+    "time": 13.493644717999814,
+    "iterations": [
+     53
+    ],
+    "counters": {
+     "f": 53,
+     "grad": 54,
+     "c": 53,
+     "jac": 56,
+     "factor": 0,
+     "rhs": 0
+    },
+    "solver_commit": null,
+    "started": "2026-12-25T10:26:35Z",
+    "gap": 6.17284001691587e-14,
+    "tight": "solved",
+    "loose": "solved",
+    "one_percent": "solved"
+   },
+   {
+    "solver": "IPOPT-LBFGS",
+    "start": "uniform",
+    "repeat": 3,
+    "cause": "",
+    "message": "Algorithm terminated successfully at a locally optimal point, satisfying the convergence tolerances (can be specified by options).",
+    "f": 730.3240832201438,
+    "viol": 1.0072651823733736e-08,
+    "kkt": null,
+    "time": 14.1124378479999,
+    "iterations": [
+     53
+    ],
+    "counters": {
+     "f": 53,
+     "grad": 54,
+     "c": 53,
+     "jac": 56,
+     "factor": 0,
+     "rhs": 0
+    },
+    "solver_commit": null,
+    "started": "2026-12-25T09:35:44Z",
+    "gap": 6.17284001691587e-14,
+    "tight": "solved",
+    "loose": "solved",
+    "one_percent": "solved"
+   },
+   {
+    "solver": "MMA-KS",
+    "start": "uniform",
+    "repeat": 1,
+    "cause": "",
+    "message": "allowables met within 1 %",
+    "f": 733.4819353556775,
+    "viol": 1.4135683370497532e-06,
+    "kkt": null,
+    "time": 1.6821580370005904,
+    "iterations": [
+     200,
+     200,
+     200,
+     200
+    ],
+    "counters": {
+     "f": 805,
+     "c": 804,
+     "vjp": 4000,
+     "grad": 800
+    },
+    "solver_commit": null,
+    "started": "2026-12-25T10:42:16Z",
+    "gap": 0.004323905247181736,
+    "tight": "infeasible",
+    "loose": "solved",
+    "one_percent": "solved"
+   }
+  ]
+ }
+}
