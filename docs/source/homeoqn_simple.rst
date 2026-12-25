@@ -1,173 +1,174 @@
-HomeoQN expliqué simplement (en français)
-=========================================
+HomeoQN in plain words
+======================
 
-Cette page explique HomeoQN avec des images de mécanique, sans démonstration. Les preuves sont dans
+This page explains HomeoQN with pictures from mechanics and no proofs. The proofs are in
 :doc:`homeomorphism`.
 
-L'idée en trois phrases :
+The idea in three sentences:
 
-1. Les contraintes **linéaires** (bornes, sauts d'épaisseur, budget) sont les parois d'une boîte. Chaque paroi
-   repousse le point de calcul comme un coussin de gaz, donc le point ne peut pas sortir.
-2. À l'intérieur, on avance comme avec une **matrice de raideur** : on l'estime à partir des calculs déjà faits, puis on
-   résout « raideur × déplacement = effort ».
-3. Les contraintes **non linéaires** (contrainte mécanique, flèche, flambement) sont remplacées, à chaque pas, par leur tangente. Le pas
-   doit respecter ces tangentes.
+1. The **linear** constraints (bounds, thickness jumps, budget) are the walls of a box. Each wall pushes the design point
+   away like a gas cushion, so the point cannot get out.
+2. Inside the box, we move as with a **stiffness matrix**: it is estimated from the previous calculations, then we solve
+   "stiffness × displacement = force".
+3. The **nonlinear** constraints (stress, deflection, buckling) are replaced at each step by their tangent. The step
+   must respect these tangents.
 
-L'exemple de la page
---------------------
+The example of this page
+------------------------
 
-Une poutre console en deux tronçons, chargée au bout. On cherche les deux hauteurs, :math:`h_1` à l'encastrement et
-:math:`h_2` au bout, qui donnent la masse la plus faible. Les grandeurs sont adimensionnées.
+A cantilever in two segments, loaded at the tip. We look for the two heights, :math:`h_1` at the root and
+:math:`h_2` at the tip, that give the lowest mass. All quantities are dimensionless.
 
 =================  =======================================  =============
-rôle               formule                                  type
+role               formula                                  type
 =================  =======================================  =============
-masse              :math:`h_1 + h_2`                        objectif
-bornes             :math:`1 \le h_1, h_2 \le 3`             linéaire
-saut de hauteur    :math:`h_1 - h_2 \le 0{,}5`              linéaire
-flèche au bout     :math:`7/h_1^3 + 1/h_2^3 \le 1`          non linéaire
+mass               :math:`h_1 + h_2`                        objective
+bounds             :math:`1 \le h_1, h_2 \le 3`             linear
+height jump        :math:`h_1 - h_2 \le 0.5`                linear
+tip deflection     :math:`7/h_1^3 + 1/h_2^3 \le 1`          nonlinear
 =================  =======================================  =============
 
-Il y a donc 2 variables et 5 parois : quatre bornes et le saut de hauteur.
+So there are 2 variables and 5 walls: four bounds and the height jump.
 
-Étape 1 : les parois poussent
------------------------------
+Step 1: the walls push
+----------------------
 
-Prenons d'abord une seule variable, :math:`0 \le x \le 10`. C'est un piston entre deux parois, avec un coussin de gaz de
-chaque côté. À température constante, l'effort d'un coussin est inversement proportionnel à son épaisseur :
+Take a single variable first, :math:`0 \le x \le 10`. It is a piston between two walls, with a gas cushion on
+each side. At constant temperature, the force of a cushion is inversely proportional to its thickness:
 
-.. math:: \text{effort} = \frac{\text{poids}}{\text{distance à la paroi}}, \qquad \lambda = \frac{w}{s}.
+.. math:: \text{force} = \frac{\text{weight}}{\text{distance to the wall}}, \qquad \lambda = \frac{w}{s}.
 
-Le « poids » :math:`w` est la quantité de gaz dans le coussin. **On règle les poids, et le piston trouve son équilibre.**
+The "weight" :math:`w` is the amount of gas in the cushion. **We set the weights, and the piston finds its equilibrium.**
 
 .. figure:: _static/homeo_piston.png
    :width: 80%
    :align: center
 
-   Avec les poids 0,3 et 0,7, l'équilibre est en :math:`x = 3` : :math:`0{,}3/3 = 0{,}7/7 = 0{,}1`.
+   With weights 0.3 and 0.7, the equilibrium is at :math:`x = 3`: :math:`0.3/3 = 0.7/7 = 0.1`.
 
-Deux conséquences :
+Two consequences:
 
-- Tant qu'un coussin contient du gaz, le piston ne touche pas la paroi. Quel que soit le réglage, il reste dans la boîte.
-- Pour toucher une paroi, il faut vider son coussin : **contrainte active = poids nul**.
+- As long as a cushion holds some gas, the piston does not touch that wall. Whatever the setting, it stays in the box.
+- To touch a wall, its cushion must be emptied: **active constraint = zero weight**.
 
-Avec plusieurs variables, c'est pareil. Chaque paroi pousse perpendiculairement à elle-même, et le point se place là où la somme
-des efforts est nulle. Cette position d'équilibre s'écrit :math:`x = \Phi(w)`. C'est elle que la théorie appelle la **carte**,
-ou « centre analytique pondéré ».
+With several variables it is the same. Each wall pushes at right angles to itself, and the point settles where the forces
+add up to zero. This equilibrium position is written :math:`x = \Phi(w)`. It is what the theory calls the **map**,
+or "weighted analytic centre".
 
-.. math:: \underbrace{\sum_i \lambda_i\, a_i = 0}_{\text{équilibre des efforts}}, \qquad
-          \underbrace{\lambda_i\, s_i = w_i}_{\text{loi du gaz}}.
+.. math:: \underbrace{\sum_i \lambda_i\, a_i = 0}_{\text{equilibrium of forces}}, \qquad
+          \underbrace{\lambda_i\, s_i = w_i}_{\text{gas law}}.
 
-Ici :math:`a_i` est la normale de la paroi :math:`i`, et :math:`s_i` la distance du point à cette paroi.
+Here :math:`a_i` is the normal of wall :math:`i`, and :math:`s_i` the distance from the point to that wall.
 
-Étape 2 : déplacer le point où l'on veut
-----------------------------------------
+Step 2: move the point where we want
+------------------------------------
 
-On est à l'équilibre et on veut avancer de :math:`d`. Quels poids choisir ? L'astuce est de **garder les mêmes efforts**. Des efforts
-qui s'équilibrent ici s'équilibrent aussi un peu plus loin, puisque leurs directions ne changent pas. Il suffit donc
-d'ajuster la quantité de gaz aux nouvelles distances :
+We are at equilibrium and want to move by :math:`d`. Which weights should we choose? The trick is to **keep the same
+forces**. Forces that balance here also balance a little further on, since their directions do not change. We only have to
+adjust the amount of gas to the new distances:
 
-.. math:: w_i^{\text{nouveau}} = \lambda_i \times s_i(x + d).
+.. math:: w_i^{\text{new}} = \lambda_i \times s_i(x + d).
 
-Le point arrive **exactement** en :math:`x + d`. Pour le piston : l'effort vaut 0,1 de chaque côté ; pour aller de 3 à 5, les distances
-deviennent 5 et 5, donc les poids 0,5 et 0,5.
+The point lands **exactly** at :math:`x + d`. For the piston, the force is 0.1 on each side. To go from 3 to 5, the distances
+become 5 and 5, so the weights become 0.5 and 0.5.
 
 .. figure:: _static/homeo_map.png
    :width: 100%
 
-   La carte sur les cinq parois de la poutre. Flèches orange : efforts des parois. Calculs faits avec le code de HomeoQN.
+   The map on the five walls of the beam. Orange arrows: forces of the walls. Computed with the code of HomeoQN.
 
-Et si le pas demandé traverse une paroi ? La formule donnerait un poids négatif, ce qui n'a pas de sens. On le met à
-zéro, et le point **glisse le long de la paroi** (image 3) au lieu de sortir. C'est la « recherche curviligne » de la théorie.
+What if the requested step goes through a wall? The formula would give a negative weight, which makes no sense. We set it to
+zero, and the point **slides along the wall** (picture 3) instead of getting out. This is the "curvilinear search" of the theory.
 
-Étape 3 : choisir le pas
-------------------------
+Step 3: choose the step
+-----------------------
 
-Il faut maintenant décider où aller. On connaît la pente de l'objectif, son gradient :math:`g`, mais pas sa courbure.
+Now we must decide where to go. We know the slope of the objective, its gradient :math:`g`, but not its curvature.
 
-- **La raideur.** On compare deux calculs successifs : de combien a-t-on bougé, et de combien la pente a-t-elle changé ? C'est un
-  essai de raideur, « variation d'effort sur déplacement ». En gardant les 10 derniers essais, on estime une matrice de raideur
-  :math:`B`. C'est la méthode **L-BFGS**. Aucune dérivée seconde n'est calculée.
-- **Le pas.** Sans contrainte, on résout :math:`B\,d = -g`, comme :math:`K u = F`.
-- **Les parois.** Si le pas en traverse une, on impose qu'il s'arrête dessus et on calcule la réaction. Une paroi
-  peut pousser mais pas retenir : si la réaction est négative, on la relâche. C'est la logique d'un **contact unilatéral**.
-- **La flèche.** On remplace la courbe par sa tangente au point actuel, qu'on traite comme une paroi de plus. La tangente n'est pas la courbe :
-  on peut donc dépasser un peu, puis corriger au pas suivant.
-- **La vérification.** Un pas n'est accepté que s'il fait baisser une note, « masse + pénalité × dépassements ». Sinon on le
-  raccourcit.
+- **The stiffness.** Compare two successive calculations: how far did we move, and how much did the slope change? This is a
+  stiffness test, "change of force over displacement". From the last 10 tests we estimate a stiffness matrix
+  :math:`B`. This is the **L-BFGS** method. No second derivative is computed.
+- **The step.** Without constraints, we solve :math:`B\,d = -g`, just like :math:`K u = F`.
+- **The walls.** If the step goes through a wall, we make it stop on that wall and compute the reaction. A wall
+  can push but not pull: if the reaction is negative, we release it. This is the logic of **unilateral contact**.
+- **The deflection.** The curve is replaced by its tangent at the current point, treated as one more wall. The tangent is not the
+  curve, so we may overshoot a little and correct it at the next step.
+- **The check.** A step is accepted only if it lowers a score, "mass + penalty × violations". Otherwise it is
+  shortened.
 
-Chercher un pas avec une matrice :math:`B` et des contraintes tangentes est le principe d'une méthode connue, la **SQP**. HomeoQN
-est donc une SQP dont les contraintes linéaires passent par la carte.
+Finding a step with a matrix :math:`B` and tangent constraints is the principle of a well-known method, **SQP**. HomeoQN
+is therefore an SQP method whose linear constraints go through the map.
 
-Le calcul complet sur la poutre
--------------------------------
+The full calculation on the beam
+--------------------------------
 
 .. figure:: _static/homeo_cantilever.png
    :width: 65%
    :align: center
 
-   Points calculés par HomeoQN. Zone orange : flèche trop grande. Étoile : solution.
+   Points computed by HomeoQN. Orange area: deflection too large. Star: solution.
 
-=======  ===========  ===========  =======  ==================  ====================================================
-calcul   :math:`h_1`  :math:`h_2`  masse    flèche (limite 1)   ce qui se passe
-=======  ===========  ===========  =======  ==================  ====================================================
-1        2,400        2,800        5,200    0,552               départ, trop lourd
-2        1,746        2,097        3,843    1,423               allégé, mais la flèche dépasse
-3        1,958        1,737        3,695    1,123               la flèche se corrige
-4        2,081        1,581        3,661    1,031               le point se pose sur la paroi « saut de hauteur »
-5        2,100        1,600        3,699    1,001               il reste sur la paroi, la flèche se corrige
-6        2,100        1,600        3,700    1,000               solution
-=======  ===========  ===========  =======  ==================  ====================================================
+===========  ===========  ===========  =======  =====================  ==================================================
+calculation  :math:`h_1`  :math:`h_2`  mass     deflection (limit 1)   what happens
+===========  ===========  ===========  =======  =====================  ==================================================
+1            2.400        2.800        5.200    0.552                  start, too heavy
+2            1.746        2.097        3.843    1.423                  lighter, but the deflection is too large
+3            1.958        1.737        3.695    1.123                  the deflection is being corrected
+4            2.081        1.581        3.661    1.031                  the point lands on the "height jump" wall
+5            2.100        1.600        3.699    1.001                  it stays on the wall while the deflection is corrected
+6            2.100        1.600        3.700    1.000                  solution
+===========  ===========  ===========  =======  =====================  ==================================================
 
-La flèche est dépassée en route, **le saut de hauteur jamais** : c'est toute la différence de traitement entre les deux types de
-contraintes. À la solution, les deux sont actives.
+The deflection limit is exceeded on the way, **the height jump never is**: this is the difference between the treatments of
+the two types of constraints. At the solution, both are active.
 
-À quoi sert vraiment la carte ?
+What does the map really bring?
 -------------------------------
 
-La théorie parle surtout de la carte, mais **c'est la SQP qui fait l'essentiel du travail**. L'étape 3 choisit déjà des
-pas qui s'arrêtent sur les parois. Il ne reste alors presque rien à plier. Nous avons compté les pas pliés par la carte :
+The theory is mostly about the map, but in the nonlinear version **SQP does most of the work**. Step 3 already chooses steps that
+stop on the walls, so almost nothing is left to bend. We counted the steps bent by the map:
 
 ====================================================================  ===========  ===========
-version et problèmes                                                  pas essayés  pas pliés
+version and problems                                                  steps tried  steps bent
 ====================================================================  ===========  ===========
-linéaire (``homeo_qn.py``), 7 problèmes HS avec des inégalités         35           9
-non linéaire (``homeo_nl.py``), 6 problèmes E1, 10 départs             366          0
-non linéaire, structures B2, B3, Cs, D, Dr (n ≈ 100, 2 départs)       733          8
+linear (``homeo_qn.py``), 7 HS problems with inequalities              35           9
+nonlinear (``homeo_nl.py``), 6 E1 problems with walls, 10 starts       366          0
+nonlinear, structures B2, B3, Cs, D, Dr (n ≈ 100, 2 starts)            733          8
 ====================================================================  ===========  ===========
 
-- Dans la version **linéaire**, la carte agit vraiment : le pas ne regarde que les parois proches, et elle rattrape les autres.
-- Dans la version **non linéaire**, elle sert surtout de garde-fou : le point de calcul reste toujours dans la boîte. Quand elle ne plie pas
-  le pas, le nouveau point est simplement :math:`x + d`, ou un pas raccourci dans la même direction.
+- In the **linear** version the map really acts: the step looks only at the nearby walls, and the map deals with the others.
+- In the **nonlinear** version it is mostly a safety net: the design point always stays in the box. When the map does not bend
+  the step, the new point is simply :math:`x + d`, or a shorter step in the same direction.
 
-Les bons résultats sur les structures ne prouvent donc pas l'intérêt de la carte. Il faudrait pour cela comparer avec le même
-solveur sans elle, ce qui n'a pas été fait.
+The good results on structures therefore do not show that the map is useful. That would take a comparison with the
+same solver without it, which has not been done.
 
-Le mot « homéomorphisme » est lui aussi un peu fort. Il voudrait dire « un jeu de poids pour chaque point, et inversement ». Or avec 5 parois et
-2 variables, plusieurs jeux d'efforts s'équilibrent au même point, comme dans une structure **hyperstatique**. Un jeu de poids donne un seul
-point, mais un point correspond à plusieurs jeux de poids. Cela ne crée pas de faux minimum : c'est le corollaire 5 de la théorie.
+The word "homeomorphism" is also a little strong. It would mean "one set of weights for each point, and one point for each set". But with 5
+walls and 2 variables, several sets of forces balance at the same point, as in a **statically indeterminate** structure. A set of
+weights gives a single point, but a point corresponds to several sets of weights. This creates no false minimum: see corollary 5 of the
+theory.
 
-Dictionnaire pour lire la théorie
+Dictionary for reading the theory
 ---------------------------------
 
 ===================================  ================================================================
-dans la théorie                      en mécanique
+in the theory                        in mechanics
 ===================================  ================================================================
-polytope :math:`P`                   la boîte formée par les contraintes linéaires
-écart :math:`s_i`                    distance du point à la paroi :math:`i`
-poids :math:`\hat w_i`               quantité de gaz dans le coussin de la paroi :math:`i` (total : 1)
-multiplicateur :math:`\lambda_i`     effort de la paroi, ou réaction d'appui
-:math:`A^\top \lambda = 0`           équilibre des efforts
-carte :math:`\Phi`                   poids → position d'équilibre
-transport exact (lemme 3)            mêmes efforts, gaz ajusté aux nouvelles distances
-fibre (théorème 4)                   hyperstaticité : plusieurs jeux d'efforts pour un même point
-alignement (théorème 6)              toucher une paroi = vider son coussin
-:math:`K = A^\top\Lambda S^{-1}A`    raideur tangente des coussins de gaz
-métrique :math:`B`, L-BFGS           raideur de l'objectif, estimée par les derniers essais
-ensemble actif                       parois en contact
-fonction de mérite                   masse + pénalité × dépassements
-QP élastique                         calcul du pas quand les tangentes se contredisent : on tolère un écart, pénalisé
+polytope :math:`P`                   the box made by the linear constraints
+slack :math:`s_i`                    distance from the point to wall :math:`i`
+weight :math:`\hat w_i`              amount of gas in the cushion of wall :math:`i` (total: 1)
+multiplier :math:`\lambda_i`         force of the wall, or support reaction
+:math:`A^\top \lambda = 0`           equilibrium of forces
+map :math:`\Phi`                     weights → equilibrium position
+exact transport (lemma 3)            same forces, gas adjusted to the new distances
+fibre (theorem 4)                    static indeterminacy: several sets of forces for one point
+face alignment (theorem 6)           touching a wall = emptying its cushion
+:math:`K = A^\top\Lambda S^{-1}A`    tangent stiffness of the gas cushions
+metric :math:`B`, L-BFGS             stiffness of the objective, estimated from the last tests
+active set                           walls in contact
+merit function                       mass + penalty × violations
+elastic QP                           step when the tangents contradict each other: a penalised gap is allowed
 ===================================  ================================================================
 
-Pour lire ensuite la théorie, les sections « The map », « Exact transport » (lemme 3) et « The method » suffisent. Les preuves peuvent être
-sautées. Les figures et le calcul se refont avec ``python docs/figures/homeo_figures.py``.
+To read the theory next, the sections "The map", "Exact transport" (lemma 3) and "The method" are enough. The proofs can be
+skipped. The figures and the calculation can be redone with ``python docs/figures/homeo_figures.py``.

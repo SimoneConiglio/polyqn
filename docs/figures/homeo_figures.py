@@ -1,4 +1,4 @@
-"""Figures and numbers of the page "HomeoQN expliqué simplement".  Run from the repository root:
+"""Figures and numbers of the page "HomeoQN in plain words".  Run from the repository root:
 
     python docs/figures/homeo_figures.py
 
@@ -44,8 +44,8 @@ def piston():
     fig, axes = plt.subplots(3, 1, figsize=(7.2, 3.9))
     L = 10.0
     for ax, w1, title in zip(axes, (0.3, 0.5, 1.0), (
-            "w = (0,3 ; 0,7) : équilibre en x = 3", "w = (0,5 ; 0,5) : équilibre en x = 5",
-            "w = (1 ; 0) : le coussin droit est vide, le piston touche la paroi, x = 10")):
+            "w = (0.3, 0.7): equilibrium at x = 3", "w = (0.5, 0.5): equilibrium at x = 5",
+            "w = (1, 0): the right cushion is empty, the piston touches the wall, x = 10")):
         x = L * w1
         ax.add_patch(Rectangle((0, 0), x, 1, color=BLUE, alpha=0.18, lw=0))
         ax.add_patch(Rectangle((x, 0), L - x, 1, color=ORANGE, alpha=0.22, lw=0))
@@ -71,8 +71,8 @@ def domain(ax):
     ax.set_aspect("equal")
     ax.set_xlim(0.8, 3.2)
     ax.set_ylim(0.8, 3.2)
-    ax.set_xlabel("h1 (encastrement)")
-    ax.set_ylabel("h2 (bout)")
+    ax.set_xlabel("h1 (root)")
+    ax.set_ylabel("h2 (tip)")
     for s in ("top", "right"):
         ax.spines[s].set_visible(False)
 
@@ -93,7 +93,7 @@ def map_figure():
     lam = cm.lam.copy()
     domain(axes[0])
     arrows(axes[0], x, lam)
-    axes[0].set_title("1. Équilibre avec cinq poids égaux", fontsize=10)
+    axes[0].set_title("1. Equilibrium with five equal weights", fontsize=10)
     print("equal weights: x", x, "slacks", cm.s, "forces", lam, "sum of forces", A.T @ lam)
 
     d = np.array([0.35, -0.10])
@@ -104,7 +104,7 @@ def map_figure():
     arrows(axes[1], y, lam)
     axes[1].plot(*x, "o", mfc="none", mec=BLUE, ms=8)
     axes[1].plot([x[0], y[0]], [x[1], y[1]], color=BLUE, lw=1)
-    axes[1].set_title("2. Mêmes forces, poids ajustés :\nle point arrive où on veut", fontsize=10)
+    axes[1].set_title("2. Same forces, adjusted weights:\nthe point lands where we want", fontsize=10)
 
     d = np.array([1.2, -0.7])
     dw = lam * (-(A @ d))
@@ -119,8 +119,8 @@ def map_figure():
     axes[2].plot(path[:, 0], path[:, 1], color=BLUE, lw=2.4)
     axes[2].plot(*x, "o", mfc="none", mec=BLUE, ms=8)
     axes[2].plot(*path[-1], "o", color=BLUE, ms=8)
-    axes[2].text(*(x + d + [-0.05, -0.13]), "pas demandé", color=GREY, fontsize=9, ha="center")
-    axes[2].set_title("3. Pas trop long : poids coupé à zéro,\nle point glisse le long de la paroi", fontsize=10)
+    axes[2].text(*(x + d + [-0.05, -0.13]), "requested step", color=GREY, fontsize=9, ha="center")
+    axes[2].set_title("3. Step too long: weight cut to zero,\nthe point slides along the wall", fontsize=10)
     fig.tight_layout()
     fig.savefig(os.path.join(OUT, "homeo_map.png"))
 
@@ -153,13 +153,13 @@ def solve_figure():
     ax.contour(g1, g2, c, levels=[1.0], colors=[ORANGE], linewidths=2)
     cs = ax.contour(g1, g2, np.where(g1 - g2 <= 0.5, g1 + g2, np.nan), levels=[3.0, r["f"], 4.5, 5.25], colors=[GREY],
                     linewidths=0.8, linestyles="--")
-    ax.clabel(cs, fmt=lambda v: f"masse {v:.2f}".replace(".", ","), fontsize=7)
+    ax.clabel(cs, fmt=lambda v: f"mass {v:.2f}", fontsize=7)
     ax.plot(H[:, 0], H[:, 1], "-o", color=BLUE, ms=5, lw=1.4)
     for k, off in enumerate([(6, 5), (-13, -3), (-13, -3), (-12, -10)]):
         ax.annotate(str(k + 1), H[k], xytext=off, textcoords="offset points", fontsize=9, color=BLUE)
     ax.plot(*r["x"], "*", color=GREEN, ms=15, zorder=6)
-    ax.text(1.08, 1.12, "flèche\ntrop grande", color=ORANGE, fontsize=9)
-    ax.text(2.28, 1.45, "saut de hauteur\ntrop grand", color="k", fontsize=9)
+    ax.text(1.08, 1.12, "deflection\ntoo large", color=ORANGE, fontsize=9)
+    ax.text(2.28, 1.45, "height jump\ntoo large", color="k", fontsize=9)
     fig.savefig(os.path.join(OUT, "homeo_cantilever.png"))
 
 
