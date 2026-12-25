@@ -10,7 +10,11 @@ from .truss import Truss
 from .wingbox import WingBox
 
 SPLIT = {"tuning": {"A": "short", "B": "cantilever", "C": "simple", "D": "cantilever"},
-         "validation": {"A": "vanderplaats", "B": "bridge", "C": "clamped", "D": "propped"}}
+         "validation": {"A": "vanderplaats", "B": "bridge", "C": "clamped", "D": "propped"},
+         # Added when HomeoQN had been corrected after runs on the validation split: configurations that no compared solver had
+         # seen, fixed and committed before the first run on them. One campaign (holdout.py); not for tuning or choosing.
+         "holdout1": {"B": "wall", "C": "mixed", "D": "midspan"},
+         "holdout2": {"B": "propped", "C": "strip", "D": "engine"}}
 SIZES = {"A": {"S": 50, "M": 500, "L": 5000}, "B": {"S": 3, "M": 8, "L": 25}, "C": {"S": 10, "M": 32, "L": 100},
          "D": {"S": (4, 4), "M": (16, 10), "L": (52, 32)}}
 SLOPE = 0.1

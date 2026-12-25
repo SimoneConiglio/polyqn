@@ -10,6 +10,8 @@ Model (smeared stiffeners, webs and ribs not sized, no shear in the covers):
   panels (own inertia of a panel neglected): sigma = -M (z - z_c) / I. The panels of a bay are thus coupled;
 - triangular lift, two load cases (+1 and -0.4), moment taken at the middle of each bay;
 - "cantilever": statically determinate, the bays are coupled by the tip deflection limit only;
+- "engine": cantilever with a weight at a third of the span, times the load factor of the case;
+- "midspan": as "propped", with the support at half span;
 - "propped": a rigid support at a quarter of the span. Its reaction comes from the compatibility equation (unit-load
   method) and depends on every variable: loads are redistributed between the bays.
 
@@ -37,14 +39,17 @@ E, NU, RHO, SLIM = 7.0e4, 0.33, 2.7e-6, 300.0
 SPAN, CHORD, PITCH, RIBS = 15000.0, 2000.0, 150.0, 600.0
 LIFT, CASES = 9.2e5, np.array([1.0, -0.4])
 # Limits for which strength or buckling and the tip deflection are active together at the optimum (n = 96).
-WTIP = {"cantilever": 1250.0, "propped": 650.0}
+# "midspan", "engine": 0.9 times the deflection at the optimum without limit (IPOPT), two digits.
+WTIP = {"cantilever": 1250.0, "propped": 650.0, "midspan": 200.0, "engine": 1200.0}
+PROP = {"propped": 1 / 4, "midspan": 1 / 2}  # position of the rigid support, fraction of the span
+ENGINE = 1.5e5, 1 / 3  # weight, times the load factor of the case, and position
 PLATE = np.pi**2 * E / (12 * (1 - NU**2))
 
 
 class WingBox(StructProblem):
     def __init__(self, N=4, Np=4, config="cantilever", rules=False):
-        if config not in WTIP or (config == "propped" and N % 4):
-            raise ValueError("config: cantilever, or propped with a multiple of 4 bays")
+        if config not in WTIP or (config in PROP and N % 4):
+            raise ValueError("config: cantilever, engine, or propped and midspan with a multiple of 4 bays")
         self.N, self.Np, self.L = N, Np, len(CASES)
         self.k = 2 * N * Np  # panels
         self.n, self.m = 3 * self.k, 5 * self.k * self.L + 2 * self.L
@@ -57,8 +62,10 @@ class WingBox(StructProblem):
         self.z = depth[:, None] * prof[None, :]  # N x 2 Np
         # lift per length 2 Q / S (1 - y / S): moment Q (S - y)^3 / (3 S^2)
         self.M0 = CASES[:, None] * LIFT * (SPAN - y) ** 3 / (3 * SPAN**2)
+        if config == "engine":
+            self.M0 = self.M0 - CASES[:, None] * ENGINE[0] * np.maximum(SPAN * ENGINE[1] - y, 0.0)
         self.mu = SPAN - y  # moment of a unit tip load
-        self.mp = np.maximum(SPAN / 4 - y, 0.0) if config == "propped" else None
+        self.mp = np.maximum(SPAN * PROP[config] - y, 0.0) if config in PROP else None
         self.wtip = WTIP[config]
         lo, hi = np.array([1.5, 15.0, 1.5]), np.array([30.0, 120.0, 30.0])
         self.lb, self.ub = np.repeat(lo, self.k), np.repeat(hi, self.k)

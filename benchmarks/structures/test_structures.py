@@ -15,12 +15,13 @@ from structures.truss import Truss  # noqa: E402
 from structures.wingbox import E as EW, SPAN, WingBox  # noqa: E402
 
 SPLITS = ("tuning", "validation")
+HOLD = [(f, s) for f in ("B1", "B1v", "B2", "B3", "C", "Cs", "D", "Dr") for s in ("holdout1", "holdout2")]
+PAIRS = [(f, s) for f in FAMILIES for s in SPLITS] + HOLD
 HIDDEN = [f for f in FAMILIES if f not in ("B1v", "B2", "B3", "C", "D")]
 
 
-@pytest.mark.parametrize("split", SPLITS)
-@pytest.mark.parametrize("fam,hidden", [(f, False) for f in FAMILIES] + [(f, True) for f in HIDDEN])
-def test_derivatives(fam, hidden, split):
+@pytest.mark.parametrize("fam,split,hidden", [(f, s, False) for f, s in PAIRS] + [(f, s, True) for f, s in PAIRS if f in HIDDEN])
+def test_derivatives(fam, split, hidden):
     p = load(fam, "S", split, hidden)
     rng = np.random.default_rng(1)
     x = p.starts["random"]
@@ -45,8 +46,7 @@ def test_derivatives(fam, hidden, split):
         np.testing.assert_allclose(fd, ref, atol=1e-5 * np.abs(ref).max())
 
 
-@pytest.mark.parametrize("fam", FAMILIES)
-@pytest.mark.parametrize("split", SPLITS)
+@pytest.mark.parametrize("fam,split", PAIRS)
 def test_starts(fam, split):
     p = load(fam, "S", split)
     assert p.violation(p.starts["uniform"]) <= 1e-9
@@ -220,8 +220,7 @@ def test_row_types(fam):
         assert t[0][1] == 0 and t[-1][2] == p.m and all(a[2] == b[1] for a, b in zip(t, t[1:]))
 
 
-@pytest.mark.parametrize("family", ["B2", "B3", "C", "Cs", "B2sym"])
-@pytest.mark.parametrize("split", ["tuning", "validation"])
+@pytest.mark.parametrize("family,split", [(f, s) for f, s in PAIRS if f in ("B2", "B3", "C", "Cs", "B2sym")])
 def test_sand_form(family, split):
     """At the true displacements: equilibrium holds, the rows are those of the problem; derivatives by complex steps."""
     from structures.reference_runs import Sand, two_sided
@@ -286,3 +285,24 @@ def test_ipopt_lbfgs():
     p = load("B2", "M", "validation")
     x, msg = ipopt_lbfgs(p, p.x0, 2.0)
     assert msg == "time limit" and 2.0 <= p.info["wall"] < 2.5 and np.all(np.isfinite(x))
+
+
+def test_holdout_models(monkeypatch):
+    """Independent checks of the configurations added: mixed plate against Timoshenko's coefficient, strip with nu = 0
+    against the clamped beam, wing box with a weight against statics, support at half span: no deflection there."""
+    from structures import plate
+
+    def w(support):
+        p = Plate(10, support)
+        p._state(np.full(p.n, 5.0))
+        return abs(p.U[p.wc, 0])
+
+    assert w("mixed") == pytest.approx(0.00192 * PRESSURE * SIDE**4 / (EY * 125.0 / 12 / (1 - NU**2)), rel=0.01)
+    monkeypatch.setattr(plate, "NU", 0.0)
+    assert w("strip") == pytest.approx(PRESSURE * SIDE**4 / 384 / (EY * 125.0 / 12), rel=0.002)
+    p, q = WingBox(16, 4, "engine"), WingBox(16, 4, "cantilever")
+    y = (np.arange(16) + 0.5) * SPAN / 16
+    assert np.allclose(q.M0 - p.M0, np.array([1, -0.4])[:, None] * 1.5e5 * np.maximum(SPAN / 3 - y, 0))
+    p = WingBox(16, 4, "midspan")
+    s = p._state(p.starts["random"])
+    assert np.abs((s["M"] * s["phi"]) @ p.mp).max() < 1e-9 * np.abs((p.M0 * s["phi"]) @ p.mp).max()

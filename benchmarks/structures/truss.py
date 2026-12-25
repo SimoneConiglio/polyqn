@@ -23,13 +23,15 @@ from .fe import LinearFE
 E, V0 = 1000.0, 10.0
 # Displacement limits for which both stresses and displacements are active at the optimum of B2 (n = 130).
 # At 5e-3 no stress row of the cantilever was active and B2 was a convex problem in disguise.
-UBAR = {"cantilever": 7.5e-3, "bridge": 2.2e-3}
+# "wall", "propped": 0.9 times the largest displacement at the optimum of B2 without limit (IPOPT, n = 130), two digits.
+UBAR = {"cantilever": 7.5e-3, "bridge": 2.2e-3, "wall": 2.4e-3, "propped": 1.8e-3}
 
 
 def ground(k, reach, config):
     nx, ny = 2 * k + 1, k + 1
     h = 1.0 / k
     node = lambda i, j: i * ny + j
+    mirror, axis = None, 1  # direction of the loads: vertical (1) unless stated
     I, J = [a.ravel() for a in np.meshgrid(np.arange(nx), np.arange(ny), indexing="ij")]
     a, b = [], []
     for dx in range(0, reach + 1):
@@ -48,16 +50,24 @@ def ground(k, reach, config):
         q = max(1, round(k / 2))
         loaded = [node(q, 0), node(k, 0), node(2 * k - q, 0)]
         mirror = node(nx - 1 - I, J)
+    elif config == "wall":  # clamped lower side; horizontal load at the upper right corner, vertical one at the middle of the top
+        fixed = [node(i, 0) for i in range(nx)]
+        loaded, axis = [node(nx - 1, ny - 1), node(k, ny - 1)], np.array([0, 1])
+    elif config == "propped":  # clamped left side, pinned lower right corner; vertical load at 1/2 and 3/4 of the upper side
+        fixed = [node(0, j) for j in range(ny)] + [node(nx - 1, 0)]
+        loaded = [node(k, ny - 1), node(2 * k - max(1, round(k / 2)), ny - 1)]
     else:
         raise ValueError(config)
     keep = ~(np.isin(a, fixed) & np.isin(b, fixed))
     a, b = a[keep], b[keep]
-    return h * np.c_[I, J], a, b, np.array(fixed), np.array(loaded), mirror, h
+    return h * np.c_[I, J], a, b, np.array(fixed), np.array(loaded), axis, mirror, h
 
 
 class Truss(LinearFE):
     def __init__(self, k=3, reach=2, config="cantilever", kind="B2", sym=False):
-        X, a, b, fixed, loaded, mirror, h = ground(k, reach, config)
+        X, a, b, fixed, loaded, axis, mirror, h = ground(k, reach, config)
+        if sym and mirror is None:
+            raise ValueError(f"{config}: the loads are not symmetric")
         self.kind, self.h = kind, h
         self.n = n = len(a)
         d = X[b] - X[a]
@@ -69,7 +79,7 @@ class Truss(LinearFE):
         loc = num[np.c_[2 * a, 2 * a + 1, 2 * b, 2 * b + 1]]
         self._dir = np.c_[-cs, cs]  # elongation = dir . u_e
         F = np.zeros((len(fr), len(loaded)))
-        self.ld = num[2 * loaded + 1]  # loaded dofs
+        self.ld = num[2 * loaded + axis]  # loaded dofs
         F[self.ld, np.arange(len(loaded))] = -1.0
         self.L = F.shape[1]
         self.wt = np.full(self.L, 1.0 / self.L)

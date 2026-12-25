@@ -20,6 +20,9 @@ import scipy.sparse as sp
 from .fe import LinearFE
 
 EY, NU, PRESSURE, SIDE, SLIM, TREF = 7.0e4, 0.3, 0.40, 320.0, 300.0, 5.0
+# supports of the edges x = 0 and y = 0 (and, by symmetry, of the opposite ones)
+EDGES = {"clamped": ("clamped", "clamped"), "simple": ("simple", "simple"), "mixed": ("clamped", "simple"),
+         "strip": ("clamped", "free")}
 VM = np.array([[1.0, -0.5, 0.0], [-0.5, 1.0, 0.0], [0.0, 0.0, 3.0]])
 
 
@@ -60,12 +63,13 @@ class Plate(LinearFE):
         dof = (3 * en[:, :, None] + np.arange(3)).reshape(self.n, 12)
         Ii, Jj = [a.ravel() for a in np.meshgrid(np.arange(N + 1), np.arange(N + 1), indexing="ij")]
         fix = np.zeros((len(Ii), 3), bool)  # supports at x = 0 and y = 0, symmetry at x = N h and y = N h
-        fix[Ii == 0, 0] = fix[Jj == 0, 0] = True
-        fix[Ii == 0, 2] = fix[Jj == 0, 1] = True  # tangential slope of a supported edge
-        if support == "clamped":
-            fix[Ii == 0, 1] = fix[Jj == 0, 2] = True
-        elif support != "simple":
-            raise ValueError(support)
+        ex, ey = EDGES[support]
+        if ex != "free":
+            fix[Ii == 0, 0] = fix[Ii == 0, 2] = True  # deflection and tangential slope of a supported edge
+        if ey != "free":
+            fix[Jj == 0, 0] = fix[Jj == 0, 1] = True
+        fix[Ii == 0, 1] |= ex == "clamped"
+        fix[Jj == 0, 2] |= ey == "clamped"
         fix[Ii == N, 1] = fix[Jj == N, 2] = True
         num = np.full(fix.size, -1)
         fr = np.flatnonzero(~fix.ravel())

@@ -96,6 +96,8 @@ La répartition se fait par configuration, jamais par taille ni d'après des ré
 | C | plaque simplement appuyée | plaque encastrée |
 | D | caisson console | caisson avec appui au quart |
 
+Une seconde validation, `holdout1` et `holdout2`, a été ajoutée ensuite : section 9.
+
 Un solveur ne se règle que sur les configurations de réglage. HomeoQN a déjà été mis au point sur le L-bracket :
 s'il est ajouté (F), il ira en réglage.
 
@@ -208,3 +210,28 @@ Concurrent généraliste avec les mêmes informations que HomeoQN : forme d'orig
     python -m structures.reference_runs B2 tuning 600 uniform random   # références à n = 1 000 : 600 s par départ au plus
     python -m structures.summarize          # références et verdicts de tous les essais enregistrés
     python -m structures.cost               # coût d'une évaluation
+    python -m structures.holdout refs M 4   # nouvelle validation (section 9) : refs, run, polish, report
+
+## 9. Nouvelle validation (`holdout.py`), protocole fixé avant les essais
+
+**Pourquoi** : la variante de la correction 9da28d8 de HomeoQN a été choisie sur les instances d'origine, validation comprise. Ces
+configurations-ci sont ajoutées après coup, et écrites dans le dépôt avant qu'aucun solveur comparé n'y tourne.
+
+| Famille | `holdout1` | `holdout2` |
+|---|---|---|
+| B2, B3 | mur : bas encastré, charge horizontale au coin supérieur droit, verticale au milieu du haut | côté gauche encastré, coin inférieur droit appuyé, charges à 1/2 et 3/4 du haut |
+| Cs | deux côtés opposés encastrés, deux simplement appuyés | deux côtés opposés encastrés, deux libres |
+| D | appui rigide à mi-envergure | console, poids de 150 kN au tiers de l'envergure, multiplié par le facteur de charge |
+
+- **Limites de déplacement** (B2, B3, D) : 0,9 fois la plus grande valeur à l'optimum sans limite, à n = 100, par IPOPT à hessien exact, arrondi à deux
+  chiffres. Un premier facteur, 0,8, a été écarté : aucune contrainte mécanique n'était active sur B2 `holdout2`. À 0,9, contraintes
+  (ou flambement) et déplacements sont actifs ensemble sur B2 et D. Aucun solveur comparé n'a servi à ce choix.
+- **Rien d'autre ne change** : matériaux, bornes, départs, tailles, options, limites de temps (240 s et 900 s), niveaux de verdict.
+- **Solveurs** : HomeoQN et HomeoQN-step à 9da28d8, IPOPT L-BFGS, MMA-KS (sauf Cs), ALGENCAN ; SLSQP à n = 100 seulement. Ordre mélangé, deux
+  processus à la fois à n = 1 000 ; trois répétitions de HomeoQN et d'IPOPT sur Cs et D, pour les temps.
+- **Une seule campagne.** Aucun essai n'est refait à cause de son résultat ; un échec reste avec sa cause. Seule une panne du banc ou de la machine
+  autorise à refaire un essai, et elle est signalée.
+- **Références** : la plus basse valeur, à violation d'au plus 1e-6, parmi les essais de `reference_runs.py` (tous les départs, puis les points finaux des
+  solveurs) et les solveurs eux-mêmes. Résidu KKT calculé pour la meilleure seulement.
+- **Ces configurations ne doivent servir ni à régler, ni à choisir une version d'un solveur.** Si cela arrive, elles rejoignent le réglage.
+- **Limite** : ce sont les mêmes familles, le même modèle et les mêmes tailles. Le test porte sur d'autres appuis et charges, pas sur un autre type de problème.
