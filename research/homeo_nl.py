@@ -539,7 +539,7 @@ def _step(ql, g, A, act, s, eps_s, J, c, is_eq, act_nl, near_nl, rounds=12, zcap
     return d, act, act_nl, z_lin, zfull
 
 
-def _qp_step(ql, g, A, s, J, c, is_eq, zcap, warm=None, eps_s=None, rel=None):
+def _qp_step(ql, g, A, s, J, c, is_eq, zcap, warm=None, eps_s=None, rel=None, sig=None):
     """The step's QP on all rows, by PolyQN's primal-dual interior point (``solve_separable_qp``) with
     the compact L-BFGS metric: faces on a single variable become bounds of ``d``, the other faces
     inequality rows, the nonlinear rows elastic (multipliers in [0, zcap], or [-zcap, zcap] for
@@ -575,9 +575,15 @@ def _qp_step(ql, g, A, s, J, c, is_eq, zcap, warm=None, eps_s=None, rel=None):
         lo.append(np.zeros(gen.size))
         hi.append(np.full(gen.size, np.inf))
     # dense Jacobian: every row; matrix-free: the rows near activity only (the others cannot bind
-    # unless the step is long, and are caught by the crossing test of the next iteration)
+    # unless the step is long, and are caught below: the QP is then solved again with them). With more
+    # general linear rows than variables the QP is n x n whatever the number of nonlinear rows taken: the
+    # margin of the choice follows what the last steps needed. Otherwise more rows cost more than a new solve
+    wide = J.mat is None and warm is not None and gen.size > n
     if rel is None:
-        rel = np.arange(len(c)) if J.mat is not None else np.flatnonzero(is_eq | (c >= -1e-2 * (1.0 + np.abs(c))))
+        margin = warm.get("margin", 1e-2) if wide else 1e-2
+        rel = np.arange(len(c)) if J.mat is not None else np.flatnonzero(is_eq | (c >= -margin * (1.0 + np.abs(c))))
+        if wide:
+            warm["margin"] = max(1e-2, 0.7 * margin)
     blocks.append(sp.csr_matrix(J.rows(rel)))
     rhs.append(-c[rel])
     lo.append(np.where(is_eq[rel], -zcap, 0.0))
@@ -591,7 +597,10 @@ def _qp_step(ql, g, A, s, J, c, is_eq, zcap, warm=None, eps_s=None, rel=None):
     rn = np.where(rn > 0, rn, 1.0)
     rhs, lo, hi = np.concatenate(rhs), np.concatenate(lo), np.concatenate(hi)
     gn = float(np.linalg.norm(g))
-    sig = max(gn / ql.gamma, float(np.max(-rhs / rn, initial=0.0)), 1e-300)
+    if sig is None:
+        sig = max(gn / ql.gamma, float(np.max(-rhs / rn, initial=0.0)), 1e-300)
+        if J.mat is None and warm is not None and "dm" in warm:
+            sig = min(sig, 10.0 * warm["dm"])  # from the length of the last step, instead of a second solve
     Rs = (sp.diags(1.0 / rn) @ R).tocsr()
     best = None
     for k in range(3):
@@ -611,11 +620,16 @@ def _qp_step(ql, g, A, s, J, c, is_eq, zcap, warm=None, eps_s=None, rel=None):
         dm = float(np.abs(d).max())
         if best is None or bad * sig < best[0]:
             best = (bad * sig, d, z, zeta, sig, U, fz)
+        if J.mat is None and dm > 1e2:
+            sig *= dm  # much longer than expected
+            continue
         if dm > 1e-2 or dm == 0.0:
             break
         sig *= 2.0 * dm  # much shorter than expected: its digits are lost in the residual, solve again at its scale
     _, d, z, zeta, sig, U, fz = best
     d, z, zeta = np.clip(d * sig, lo_d, hi_d), z * fz, zeta * (U / sig)
+    if warm is not None and np.abs(d).max() > 0.0:
+        warm["dm"] = float(np.abs(d).max())
     zf = np.zeros(ml)
     if ml:
         zf[gen] = z[:gen.size]
@@ -630,10 +644,14 @@ def _qp_step(ql, g, A, s, J, c, is_eq, zcap, warm=None, eps_s=None, rel=None):
     act_nl = np.union1d(np.flatnonzero(is_eq), np.flatnonzero(z_nl > tol))
     if rel.size < len(c):
         # rows left out of the QP: one J d checks them all; any the step violates joins the QP
-        bad = np.flatnonzero(c + J.mv(d) > 1e-12 * (1.0 + np.abs(c)))
-        bad = np.setdiff1d(bad, rel)
+        cd = c + J.mv(d)
+        bad = np.setdiff1d(np.flatnonzero(cd > 1e-12 * (1.0 + np.abs(c))), rel)
         if bad.size:
-            return _qp_step(ql, g, A, s, J, c, is_eq, zcap, warm, eps_s, np.union1d(rel, bad))
+            if wide:  # with the rows close to activity after this step, the next to be crossed
+                need = -c[bad] / (1.0 + np.abs(c[bad]))
+                warm["margin"] = max(warm["margin"], float(np.quantile(need, 0.9)))
+                bad = np.union1d(bad, np.flatnonzero(cd >= -1e-2 * (1.0 + np.abs(c))))
+            return _qp_step(ql, g, A, s, J, c, is_eq, zcap, warm, eps_s, np.union1d(rel, bad), sig)
     return d, act, act_nl, zf[act], z_nl
 
 
