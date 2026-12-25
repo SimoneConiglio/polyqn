@@ -130,6 +130,9 @@ With the same constraints aggregated (lower-bound KS, corrected as in Le et al. 
 are 6–9 % higher (PolyQN 0.517 / 0.481 / 0.504 at N = 20 / 30 / 40), but each run takes seconds:
 see the documentation.
 
+`benchmarks/structures` compares HomeoQN, IPOPT, MMA-KS, ALGENCAN and SLSQP on trusses, plates and wing boxes
+with up to about 1000 variables; see the structural sizing chapter of the documentation.
+
 ## License
 
 PolyQN is distributed under the GNU Lesser General Public License v3.0, the same license as GEMSEO

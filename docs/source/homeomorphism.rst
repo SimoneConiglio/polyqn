@@ -386,6 +386,27 @@ a feasible design.
 
 From the start 1, :math:`N=30` ends at a slightly worse local minimum than from the two others.
 
+.. _subproblem-cost:
+
+Cost of the step's QP
+---------------------
+
+On the plates of :doc:`structures` with 1024 variables and 3968 slope constraints, 93 % of the time went into the
+step's QP. Two changes reduced it; the results above on the L-bracket were obtained before them.
+
+* *Sparse rows stay sparse.* With an L-BFGS metric the interior point turned every row dense. When there are more rows
+  than variables and most rows hold few entries, the :math:`n\times n` system is now formed with a sparse product for these
+  rows and a rank-k update for the others, with iterative refinement. Rows with a free multiplier (equalities) keep
+  the former factorisation.
+* *Fewer solves per iteration*, with a matrix-free Jacobian only. The scale of the QP comes from the length of the last step,
+  instead of a second solve to find it. The QP takes the nonlinear rows near activity, and is solved again when the step crosses
+  another one. With more general linear rows than variables, the margin that defines "near" now follows what the last steps
+  needed. With fewer, taking more rows made the L-bracket 2 to 4 times slower, so the margin stays fixed.
+
+On one machine the two plates went from more than 900 s to 262 and 530 s with the first change, then to 103 and 228 s with the
+second. The second also made the trusses, the wing boxes and the L-bracket at :math:`N=40, 50` 1.3 to 2.2 times faster, one
+run each, with equivalent objectives.
+
 CUTEst with nonlinear constraints
 ---------------------------------
 

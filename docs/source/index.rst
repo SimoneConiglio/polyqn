@@ -35,6 +35,7 @@ and, optionally, nonlinear constraints:
    theory
    homeomorphism
    benchmarks
+   structures
    api
    references
 
