@@ -192,7 +192,8 @@ class Sand:
         return np.r_[6 * x * np.sum(Kl * ue, axis=(1, 2)), (xu[:, :, 0] + w[:, None] * dv)[self.e, self.a] * us, uu]
 
 
-def sand(p, x0, seconds, tol=1e-8):
+def sand(p, x0, seconds, tol=1e-8, near=False):
+    """``near``: stay close to x0 (small first barrier, start not pushed away from the bounds), to polish a point already good."""
     import cyipopt
 
     t0, q, its = time.perf_counter(), Sand(p, np.clip(x0, p.lb, p.ub)), [0]
@@ -206,6 +207,9 @@ def sand(p, x0, seconds, tol=1e-8):
     for k, v in dict(tol=tol, max_iter=3000, print_level=0, sb="yes", mu_strategy="adaptive",
                      constr_viol_tol=1e-9, bound_relax_factor=1e-11).items():
         pb.add_option(k, v)
+    if near:
+        for k, v in dict(mu_strategy="monotone", mu_init=1e-8, bound_push=1e-8, bound_frac=1e-8, slack_bound_push=1e-8, slack_bound_frac=1e-8).items():
+            pb.add_option(k, v)
     if p.meta["family"] == "Cs":
         pb.add_option("mumps_pivot_order", 4)  # PORD: the automatic choice is ten times slower with the slope rows
     z, info = pb.solve(q.z0)

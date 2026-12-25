@@ -499,11 +499,11 @@
  "Cs-clamped-n100": {
   "kind": "none",
   "lower_bound": null,
-  "value": 0.590406278525395,
+  "value": 0.5901848195009088,
   "how": "",
-  "best_known_by": "HomeoQN-step from random5",
-  "violation": 1.790303572057894e-08,
-  "kkt": 2.059269413041834e-06,
+  "best_known_by": "reference from seed 1020",
+  "violation": 0.0,
+  "kkt": 4.758723348681966e-07,
   "kkt_points": 29,
   "kkt_values": [
    0.5906934,

@@ -5,7 +5,7 @@ Reference: the certified optimum if there is one, otherwise the lowest value amo
 and start whose violation is at most 1e-6, provided one of them satisfies the KKT conditions; otherwise there is no
 reference, hence no verdict. At n = 1000 they come from the runs of ``reference_runs.py`` (ref_*.json). A point within 1 % only (MMA-KS) never sets a reference.
 The runs set apart in results/before_*/ (older versions of a solver) have no verdict here, but they still set the best value:
-a best known value must not rise because a solver has changed."""
+a best known value must not rise because a solver has changed. So do the points of results/starts_Cs/low_*.json."""
 
 from __future__ import annotations
 
@@ -33,7 +33,7 @@ def main():
         runs += json.loads(Path(f).read_text())
     for f in sorted(glob.glob(str(OUT / "ref_*.json"))):
         runs += [dict(q, cause="", kkt=1.0 if q["kkt"] is None else q["kkt"]) for q in json.loads(Path(f).read_text())]
-    old = [q for f in sorted(glob.glob(str(OUT / "before_*" / "*.json"))) for q in json.loads(Path(f).read_text())]
+    old = [q for f in sorted(glob.glob(str(OUT / "before_*" / "*.json"))) + glob.glob(str(OUT / "starts_Cs" / "low_*.json")) for q in json.loads(Path(f).read_text())]
     first = {}
     for q in runs:
         first.setdefault(q["instance"], q)

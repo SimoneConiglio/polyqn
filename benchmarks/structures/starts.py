@@ -66,7 +66,7 @@ def reference(a):
     from .reference_runs import sand
 
     p = load("Cs", size, sp)
-    x, r = sand(p, np.array(x0), 600.0)
+    x, r = sand(p, np.array(x0), 600.0, near=size == "S")  # n = 100: the usual options leave the point for a worse one (0.591395)
     r.update(instance=p.name, split=sp, start=name, kkt=kkt_residual(p, x) if r["viol"] <= 1e-6 else None,
              x=[float(f"{v:.12g}") for v in x])
     if size == "M":
@@ -124,6 +124,7 @@ def seeds(k):
         low = [q for q in runs if q["viol"] <= 1e-6 and q["f"] < ref]
         print("reference", ref, "feasible points below:", [(q["seed"], q["f"], q["viol"], q["kkt"]) for q in low], flush=True)
         pol = list(ex.map(reference, [("S", "validation", f"seed {q['seed']}", q["x"]) for q in low]))
+    (DIR / "low_S.json").write_text(json.dumps([dict(q, solver="reference", cause="") for q in pol], indent=1, default=float))
     (DIR / "seeds.json").write_text(json.dumps(dict(reference_before=ref, runs=runs, polished=pol), indent=1, default=float))
 
 
