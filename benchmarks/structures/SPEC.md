@@ -235,3 +235,16 @@ configurations-ci sont ajoutées après coup, et écrites dans le dépôt avant 
   solveurs) et les solveurs eux-mêmes. Résidu KKT calculé pour la meilleure seulement.
 - **Ces configurations ne doivent servir ni à régler, ni à choisir une version d'un solveur.** Si cela arrive, elles rejoignent le réglage.
 - **Limite** : ce sont les mêmes familles, le même modèle et les mêmes tailles. Le test porte sur d'autres appuis et charges, pas sur un autre type de problème.
+
+## 10. Sensibilité au départ sur Cs à n = 1 000 (protocole fixé avant les essais)
+
+- **Départs** : `uniform`, `infeasible`, `random`, `random2`, `random3`, fixés d'avance. Les aléatoires suivent la même loi qu'à n = 100 :
+  épaisseur uniforme fois exp(U(-0,3 ; 0,3)) par élément, bornes jamais atteintes.
+- **Solveurs** : HomeoQN (9da28d8) et IPOPT L-BFGS, réglages de la campagne, 900 s, deux processus, ordre mélangé. Les essais `uniform` sont ceux
+  de `results/campaign_9da28d8/`, pas refaits. HomeoQN-step vient après, à part.
+- **Référence** : chaque nouveau point final est repris par la méthode de référence. Si un point KKT admissible est plus bas, la référence
+  change et tous les verdicts de l'instance sont recalculés, y compris ceux déjà publiés.
+- Les totaux sur huit instances restent ceux du départ uniforme. Échecs et essais coupés sont gardés.
+- **Cs encastrée, n = 100** : 80 départs de HomeoQN (graines 1000 à 1079, même loi) pour chercher un point plus bas, repris de la même façon.
+  Ces 80 essais servent à la référence, pas au classement.
+- Commandes : `python -m structures.starts run|polish|report|seeds`.
