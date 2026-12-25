@@ -14,8 +14,8 @@
   "m": 1024,
   "linear": 3968,
   "message": "Algorithm terminated successfully at a locally optimal point, satisfying the convergence tolerances (can be specified by options).",
-  "time": 428.34638496200023,
-  "cpu": 0.005784524999999999,
+  "time": 508.06925079300026,
+  "cpu": 0.00616245,
   "counters": {
    "f": 82,
    "grad": 80,
@@ -29,11 +29,11 @@
   "iterations": [
    79
   ],
-  "time_jacobian": 31.760888645001614,
-  "time_other_evaluations": 1.1836508280011913,
-  "time_structure": 0.7732118159992751,
-  "time_ipopt": 394.6278287249979,
-  "wall": 428.345580014,
+  "time_jacobian": 36.71058507999942,
+  "time_other_evaluations": 1.3162983409993103,
+  "time_structure": 0.9875143600002048,
+  "time_ipopt": 469.05399449700144,
+  "wall": 508.0683922780004,
   "x_feas": [
    1.0000003,
    1.0000016,
@@ -2087,6 +2087,8 @@
    7.7603438,
    7.5797752
   ],
+  "started": "2026-12-25T07:41:40Z",
+  "repeat": 1,
   "kkt": 1.036578533106314e-06
  }
 ]

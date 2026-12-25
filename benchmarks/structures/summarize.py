@@ -3,7 +3,9 @@ From benchmarks/: python -m structures.summarize -> results/references.json and 
 
 Reference: the certified optimum if there is one, otherwise the lowest value among the points of any solver
 and start whose violation is at most 1e-6, provided one of them satisfies the KKT conditions; otherwise there is no
-reference, hence no verdict. At n = 1000 they come from the runs of ``reference_runs.py`` (ref_*.json). A point within 1 % only (MMA-KS) never sets a reference."""
+reference, hence no verdict. At n = 1000 they come from the runs of ``reference_runs.py`` (ref_*.json). A point within 1 % only (MMA-KS) never sets a reference.
+The runs set apart in results/before_*/ (older versions of a solver) have no verdict here, but they still set the best value:
+a best known value must not rise because a solver has changed."""
 
 from __future__ import annotations
 
@@ -31,6 +33,7 @@ def main():
         runs += json.loads(Path(f).read_text())
     for f in sorted(glob.glob(str(OUT / "ref_*.json"))):
         runs += [dict(q, cause="", kkt=1.0 if q["kkt"] is None else q["kkt"]) for q in json.loads(Path(f).read_text())]
+    old = [q for f in sorted(glob.glob(str(OUT / "before_*" / "*.json"))) for q in json.loads(Path(f).read_text())]
     first = {}
     for q in runs:
         first.setdefault(q["instance"], q)
@@ -44,7 +47,7 @@ def main():
             r["value"] = None
             conv = [q for q in ok if q.get("kkt", 1) <= KKT_TOL]
             if conv:
-                b = min(ok, key=lambda q: q["f"])
+                b = min(ok + [q for q in old if q["instance"] == name and not q["cause"] and q["viol"] <= 1e-6], key=lambda q: q["f"])
                 r.update(value=b["f"], best_known_by=f"{b['solver']} from {b['start']}", violation=b["viol"], kkt=b.get("kkt"),
                          kkt_points=len(conv), kkt_values=sorted(float(f"{q['f']:.7g}") for q in conv))
     (OUT / "references.json").write_text(json.dumps(refs, indent=1))

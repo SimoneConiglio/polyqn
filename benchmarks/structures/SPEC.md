@@ -158,9 +158,15 @@ par ligne : elle est coupée, et remplacée par des variables et un objectif div
 
 Deux versions, sans modifier `research/` :
 
-- **HomeoQN** : `research/homeo_nl.py` tel que publié, avec `src/polyqn` de la branche. Essais à n = 100 et sur C : commit b0d1205. Essais
-  à n = 1 000 sur B2, B3, Cs et D : 7c4aff7, qui garde creuses les lignes peu remplies du QP. Cette correction du solveur, qui était gelé,
-  a été décidée après avoir vu les résultats de Cs, validation comprise ; les résultats d'avant sont dans `results/before_7c4aff7/`.
+- **HomeoQN** : `research/homeo_nl.py` tel que publié, avec `src/polyqn` de la branche. Commit 9da28d8 pour B2, B3, Cs et D aux deux tailles ;
+  b0d1205 pour C. Le solveur était gelé à b0d1205 ; deux corrections ont été acceptées après avoir vu des résultats :
+  - 7c4aff7 garde creuses les lignes peu remplies du QP. Décidée après l'échec sur Cs, validation comprise.
+  - 9da28d8 (sans matrice seulement) : échelle du QP tirée du pas précédent ; sur Cs, nombre de contraintes du QP adapté au besoin des derniers
+    pas. Deux constantes internes (oubli 0,7, quantile 0,9), choisies d'emblée et non balayées. **Mais le choix entre plusieurs variantes
+    de la correction a été fait sur les instances de ce banc à n = 1 000, réglage ET validation, et sur le L-bracket.** Pour HomeoQN,
+    la validation n'est donc plus un test indépendant.
+
+  Résultats d'avant : `results/before_7c4aff7/` (b0d1205) et `results/before_9da28d8/` (7c4aff7 à n = 1 000, b0d1205 à n = 100).
 - **HomeoQN-step** : le même, plus `homeo_max_step.patch`, appliqué à une copie temporaire au lancement. Changement de chaque
   variable limité, à chaque itération, à 0,2 fois sa plage. 0,2 vient du L-bracket et n'est pas réglé ici. Variable sans borne
   supérieure : borne de MMA-KS (dix fois le départ uniforme), pour ce calcul seulement. Un test vérifie que sans limite le
@@ -196,6 +202,8 @@ Concurrent généraliste avec les mêmes informations que HomeoQN : forme d'orig
     python -m structures.check_large S B2   # MMA-KS et ALGENCAN ; S ou M, puis les familles : plusieurs dizaines de minutes
     python -m structures.check_homeo S B2   # HomeoQN, deux versions ; B2:tuning pour une seule configuration
     python -m structures.check_homeo ipopt M B2   # IPOPT L-BFGS
+    python -m structures.campaign NOM       # n = 1 000 : HomeoQN et IPOPT, ordre mélangé, répétitions ; 75 min à deux processus
+    python -m structures.campaign NOM collect   # premiers essais vers hq_*_M.json et ip_*_M.json
     python -m structures.add_kkt results/hq_B2_tuning_M.json   # résidu KKT à n = 1 000
     python -m structures.reference_runs B2 tuning 600 uniform random   # références à n = 1 000 : 600 s par départ au plus
     python -m structures.summarize          # références et verdicts de tous les essais enregistrés

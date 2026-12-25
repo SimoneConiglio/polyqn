@@ -4,7 +4,7 @@
   "split": "validation",
   "start": "uniform",
   "seconds": 900.0,
-  "memory": 6.0,
+  "memory": 14.0,
   "family": "D",
   "solver": "IPOPT-LBFGS",
   "keep_x": true,
@@ -14,8 +14,8 @@
   "m": 3204,
   "linear": 0,
   "message": "Algorithm terminated successfully at a locally optimal point, satisfying the convergence tolerances (can be specified by options).",
-  "time": 42.76056026999959,
-  "cpu": 0.011814378,
+  "time": 51.607412190000105,
+  "cpu": 0.006712612,
   "counters": {
    "f": 84,
    "grad": 81,
@@ -29,11 +29,11 @@
   "iterations": [
    80
   ],
-  "time_jacobian": 5.954918550999537,
-  "time_other_evaluations": 0.05150316000481325,
-  "time_structure": 0.2638659330000337,
-  "time_ipopt": 36.48958589699532,
-  "wall": 42.759873540999706,
+  "time_jacobian": 8.122379960000671,
+  "time_other_evaluations": 0.0485502909969,
+  "time_structure": 0.36399756899982094,
+  "time_ipopt": 43.0718517670025,
+  "wall": 51.60677958699989,
   "x_feas": [
    2.1261937,
    2.2429048,
@@ -1959,6 +1959,8 @@
    1.5,
    1.5
   ],
+  "started": "2026-12-25T07:38:18Z",
+  "repeat": 1,
   "kkt": 3.2473826294676655e-08
  }
 ]
