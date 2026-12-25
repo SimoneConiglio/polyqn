@@ -205,53 +205,59 @@ d'origine et toutes ses lignes, la violation est au plus 1e-6 et le résidu KKT 
 Un départ (uniforme), 900 s, un fil par processus, quatre processus au plus. Verdicts sur B2, B3, **Cs** et D : décision prise
 de remplacer C par Cs, car sur C le verdict dépend surtout du départ. C est donné à part.
 
+**Le solveur HomeoQN a été corrigé après avoir vu ces résultats, Cs encastrée (validation) comprise.** Avec le code gelé
+(b0d1205), les quatre essais sur Cs étaient coupés à 900 s. Le commit 7c4aff7 garde creuses, dans le QP du pas, les lignes peu
+remplies comme celles de pente. C'est une correction du coût de l'algèbre linéaire, sans réglage de paramètre, mais Cs n'est
+donc plus, pour HomeoQN, un cas jamais vu. Résultats d'avant plus bas. IPOPT, MMA-KS et ALGENCAN n'ont pas été retouchés.
+
 | Solveur | Strict | Large | 1 % | Instances |
 |---|---|---|---|---|
-| HomeoQN | 5 | 8 | 8 | 8 |
-| HomeoQN-step | 5 | 8 | 8 | 8 |
+| HomeoQN (7c4aff7) | 7 | 8 | 8 | 8 |
+| HomeoQN-step (7c4aff7) | 7 | 8 | 8 | 8 |
+| HomeoQN et HomeoQN-step avant correction (b0d1205) | 5 | 8 | 8 | 8 |
 | IPOPT L-BFGS | 4 | 4 | 5 | 8 |
 | MMA-KS | 0 | 0 | 2 | 6 |
 | ALGENCAN | 0 | 0 | 1 | 8 |
 
 | Instance | Solveur | Écart | Violation | KKT | Strict / large / 1 % | Évaluations | Seconds membres | `J' w` | Temps |
 |---|---|---|---|---|---|---|---|---|---|
-| B2 console | HomeoQN | 0,00 % | 9,6e-7 | 2e-4 | **oui** / **oui** / **oui** | 169 | 46 959 | 45 503 | 154 s |
-|  | HomeoQN-step | 0,00 % | 9,1e-7 | 1e-4 | **oui** / **oui** / **oui** | 252 | 65 489 | 63 489 | 235 s |
+| B2 console | HomeoQN | 0,00 % | 9,6e-7 | 2e-4 | **oui** / **oui** / **oui** | 169 | 46 959 | 45 503 | 217 s |
+|  | HomeoQN-step | 0,00 % | 9,1e-7 | 1e-4 | **oui** / **oui** / **oui** | 252 | 65 489 | 63 489 | 348 s |
 |  | IPOPT L-BFGS | 0,04 % | 8,2e-4 | 9e-3 | non / non / **oui** | 42 | 87 384 | – | 900 s (limite) |
 |  | MMA-KS | 59,9 % | 0 | 1 | non / non / non | 917 | 5 462 | 1 820 | 4 s |
 |  | ALGENCAN | 19,0 % | 2,6e-5 | 4e-1 | non / non / non | 235 082 | 1 331 102 | 430 518 | 577 s |
-| B2 pont | HomeoQN | 0,00 % | 5,7e-7 | 2e-3 | **oui** / **oui** / **oui** | 211 | 25 613 | 22 960 | 42 s |
-|  | HomeoQN-step | 0,00 % | 2,9e-7 | 5e-4 | **oui** / **oui** / **oui** | 309 | 35 062 | 31 152 | 50 s |
+| B2 pont | HomeoQN | 0,00 % | 5,7e-7 | 2e-3 | **oui** / **oui** / **oui** | 211 | 25 613 | 22 960 | 55 s |
+|  | HomeoQN-step | 0,00 % | 2,9e-7 | 5e-4 | **oui** / **oui** / **oui** | 309 | 35 062 | 31 152 | 65 s |
 |  | IPOPT L-BFGS | 1,97 % | 3,0e-3 | 1 | non / non / non | 15 | 54 051 | – | 900 s (limite) |
 |  | MMA-KS | 14,0 % | 0 | 1 | non / non / non | 557 | 4 951 | 1 100 | 2 s |
 |  | ALGENCAN | 17,0 % | 1,1e-6 | 4e-1 | non / non / non | 181 152 | 1 496 448 | 317 977 | 607 s |
-| B3 console | HomeoQN | 0,00 % | 9,7e-8 | 5e-4 | **oui** / **oui** / **oui** | 135 | 50 191 | 49 155 | 198 s |
-|  | HomeoQN-step | 0,00 % | 7,0e-8 | 2e-3 | **oui** / **oui** / **oui** | 232 | 74 666 | 73 144 | 218 s |
+| B3 console | HomeoQN | 0,00 % | 9,7e-8 | 5e-4 | **oui** / **oui** / **oui** | 135 | 50 191 | 49 155 | 278 s |
+|  | HomeoQN-step | 0,00 % | 7,0e-8 | 2e-3 | **oui** / **oui** / **oui** | 232 | 74 666 | 73 144 | 303 s |
 |  | IPOPT L-BFGS | 26,5 % | 5,4e-2 | 1 | non / non / non | 16 | 37 732 | – | 900 s (limite) |
 |  | MMA-KS | 16,9 % | 6,3e-3 | 1 | non / non / non | 604 | 4 801 | 1 800 | 2 s |
 |  | ALGENCAN | 12,4 % | 3,9e-4 | 7e-1 | non / non / non | 196 824 | 1 092 646 | 349 548 | 497 s |
-| B3 pont | HomeoQN | 0,11 % | 1,7e-9 | 4e-4 | non / **oui** / **oui** | 37 | 21 977 | 21 388 | 90 s |
-|  | HomeoQN-step | 0,11 % | 2,4e-7 | 4e-4 | non / **oui** / **oui** | 40 | 26 740 | 26 016 | 110 s |
+| B3 pont | HomeoQN | 0,11 % | 1,7e-9 | 4e-4 | non / **oui** / **oui** | 37 | 21 977 | 21 388 | 122 s |
+|  | HomeoQN-step | 0,11 % | 2,4e-7 | 4e-4 | non / **oui** / **oui** | 40 | 26 740 | 26 016 | 154 s |
 |  | IPOPT L-BFGS | 195,8 % | 8,5e-2 | 1 | non / non / non | 5 | 24 021 | – | 900 s (limite) |
 |  | MMA-KS | 24,6 % | 4,8e-3 | 8e-1 | non / non / non | 805 | 9 601 | 2 400 | 3 s |
 |  | ALGENCAN | 11,7 % | 1,9e-8 | 7e-1 | non / non / non | 252 729 | 2 174 176 | 472 043 | 900 s (limite) |
-| Cs simple | HomeoQN | 0,00 % | 5,5e-6 | 4e-5 | non / **oui** / **oui** | 33 | 24 357 | 24 194 | 902 s (limite) |
-|  | HomeoQN-step | 0,00 % | 2,2e-6 | 2e-5 | non / **oui** / **oui** | 29 | 20 965 | 20 822 | 905 s (limite) |
+| Cs simple | HomeoQN | 0,00 % | 3,0e-7 | 2e-5 | **oui** / **oui** / **oui** | 28 | 20 970 | 20 828 | 274 s |
+|  | HomeoQN-step | 0,00 % | 3,1e-7 | 2e-5 | **oui** / **oui** / **oui** | 28 | 20 968 | 20 826 | 258 s |
 |  | IPOPT L-BFGS | 0,00 % | 1,1e-9 | 1e-6 | **oui** / **oui** / **oui** | 82 | 84 052 | – | 428 s |
 |  | MMA-KS | non applicable | | | | | | | |
 |  | ALGENCAN | 0,04 % | 2,1e-4 | 3e-2 | non / non / **oui** | 68 595 | 200 229 | 132 306 | 900 s (limite) |
-| Cs encastrée | HomeoQN | 0,03 % | 5,1e-5 | 5e-4 | non / **oui** / **oui** | 48 | 14 349 | 14 105 | 900 s (limite) |
-|  | HomeoQN-step | 0,04 % | 6,1e-5 | 2e-3 | non / **oui** / **oui** | 57 | 16 954 | 16 685 | 900 s (limite) |
+| Cs encastrée | HomeoQN | 0,03 % | 5,2e-8 | 3e-5 | **oui** / **oui** / **oui** | 67 | 20 458 | 20 112 | 803 s |
+|  | HomeoQN-step | 0,02 % | 3,7e-7 | 4e-5 | **oui** / **oui** / **oui** | 71 | 22 743 | 22 383 | 873 s |
 |  | IPOPT L-BFGS | 0,00 % | 8,9e-9 | 2e-6 | **oui** / **oui** / **oui** | 116 | 121 974 | – | 670 s |
 |  | MMA-KS | non applicable | | | | | | | |
 |  | ALGENCAN | 2,86 % | 8,5e-7 | 6e-1 | non / non / non | 60 977 | 179 111 | 118 610 | 900 s (limite) |
-| D console | HomeoQN | 0,00 % | 2,6e-7 | 2e-4 | **oui** / **oui** / **oui** | 55 | – | 27 707 | 48 s |
-|  | HomeoQN-step | 0,00 % | 2,0e-7 | 1e-4 | **oui** / **oui** / **oui** | 54 | – | 28 452 | 44 s |
+| D console | HomeoQN | 0,00 % | 2,6e-7 | 2e-4 | **oui** / **oui** / **oui** | 55 | – | 27 707 | 77 s |
+|  | HomeoQN-step | 0,00 % | 2,0e-7 | 1e-4 | **oui** / **oui** / **oui** | 54 | – | 28 452 | 68 s |
 |  | IPOPT L-BFGS | 0,00 % | 1,0e-8 | 2e-8 | **oui** / **oui** / **oui** | 55 | – | – | 12 s |
 |  | MMA-KS | 0,64 % | 9,0e-3 | 5e-2 | non / non / **oui** | 604 | – | 3 000 | 2 s |
 |  | ALGENCAN | 2,78 % | 2,4e-5 | 5e-1 | non / non / non | 344 443 | – | 622 174 | 396 s |
-| D appuyé | HomeoQN | 0,00 % | 5,6e-7 | 5e-5 | **oui** / **oui** / **oui** | 90 | – | 42 613 | 41 s |
-|  | HomeoQN-step | 0,00 % | 6,7e-7 | 7e-5 | **oui** / **oui** / **oui** | 88 | – | 42 092 | 39 s |
+| D appuyé | HomeoQN | 0,00 % | 5,6e-7 | 5e-5 | **oui** / **oui** / **oui** | 90 | – | 42 613 | 66 s |
+|  | HomeoQN-step | 0,00 % | 6,7e-7 | 7e-5 | **oui** / **oui** / **oui** | 88 | – | 42 092 | 60 s |
 |  | IPOPT L-BFGS | 0,00 % | 1,0e-8 | 3e-8 | **oui** / **oui** / **oui** | 84 | – | – | 43 s |
 |  | MMA-KS | 0,59 % | 8,1e-4 | 6e-2 | non / non / **oui** | 403 | – | 2 000 | 1 s |
 |  | ALGENCAN | 1,87 % | 3,4e-9 | 2e-1 | non / non / non | 273 410 | – | 478 037 | 248 s |
@@ -274,18 +280,54 @@ Hors verdict, plaque C (minima multiples) :
 Une évaluation coûte une factorisation sur B, C et Cs, aucune sur D. Les seconds membres
 d'IPOPT sont surtout ceux de sa jacobienne complète.
 
-- **HomeoQN et IPOPT L-BFGS sont proches en réussites strictes (5 et 4), et complémentaires.** HomeoQN réussit B2 et B3 console,
-  où IPOPT échoue ; IPOPT réussit Cs, où HomeoQN échoue au niveau strict. Tous deux résolvent D.
-- **HomeoQN échoue sur Cs par coût par itération** : 26 à 51 itérations en 900 s, soit 18 à 35 s chacune, dont peu
-  d'évaluations. Le QP du pas contient les 3 968 lignes de pente. Écart d'au plus 0,04 %, mais violation de 2e-6 à 6e-5.
+- **Avec la correction, HomeoQN a 7 réussites strictes sur 8, IPOPT L-BFGS 4.** HomeoQN réussit B2 et B3 console, où IPOPT échoue. Tous
+  deux réussissent Cs et D. Sans la correction : 5 contre 4.
+- **Seul échec strict de HomeoQN : B3 pont**, 0,11 % pour un seuil de 0,1 %.
+- **Cs encastrée est réussie avec peu de marge** : 803 et 873 s pour une limite de 900 s. L'optimum d'IPOPT y est un peu meilleur (0,001 %
+  contre 0,02 à 0,03 %).
 - **IPOPT échoue sur les treillis par coût par itération aussi**, voir ci-dessous.
-- **IPOPT bat HomeoQN sur D console** (12 s contre 44 à 48 s) ; temps semblables sur D appuyé.
+- **IPOPT est plus rapide que HomeoQN sur D et sur Cs encastrée**, HomeoQN sur Cs simple : voir les temps du même jour.
 - MMA-KS est le plus rapide, mais ne réussit que D, à 1 %. ALGENCAN ne réussit que Cs simple, à 1 %.
 - Un seul départ : la dispersion des solveurs n'est pas mesurée.
 - **Sensibilité** : HomeoQN refait dans une autre session, sur B2 pont, donne le même objectif (5,12369) mais 179 (publiée) et
   410 (step) évaluations au lieu de 211 et 309. Les comptes varient donc avec les arrondis ou la machine ; ces chiffres nous ont été
   transmis, pas remesurés ici. De même, IPOPT sur B2 pont, lancé deux fois, a fait 17 puis 15 itérations en 900 s
   (écart 1,1 puis 2,0 %) ; le second essai est retenu, avec la limite de mémoire définitive.
+
+### HomeoQN avant et après 7c4aff7
+
+Avant (b0d1205), sur Cs (`results/before_7c4aff7/`) :
+
+| Instance | Solveur | Écart | Violation | KKT | Strict | Évaluations | Temps |
+|---|---|---|---|---|---|---|---|
+| Cs simple | HomeoQN | 0,002 % | 5,5e-6 | 4e-5 | non | 33 | 902 s (limite) |
+|  | HomeoQN-step | 0,002 % | 2,2e-6 | 2e-5 | non | 29 | 905 s (limite) |
+| Cs encastrée | HomeoQN | 0,035 % | 5,1e-5 | 5e-4 | non | 48 | 900 s (limite) |
+|  | HomeoQN-step | 0,038 % | 6,1e-5 | 2e-3 | non | 57 | 900 s (limite) |
+
+- **La correction s'active sur tous les QP de Cs et sur aucun de B2, B3 et D** (compté à chaque essai : `qp_split`).
+- **Contrôle** : sur B2, B3 et D, les 12 essais refaits redonnent les mêmes objectifs, itérations, évaluations et produits.
+- À n = 100 elle ne peut pas s'activer (46 000 coefficients au plus sur Cs, seuil 250 000) : essais non refaits. C à n = 1 000 n'a
+  pas été refait non plus (b0d1205).
+- Dans une autre session, HomeoQN corrigé a mis 45 évaluations et 530 s sur Cs encastrée, contre 67 et 803 s ici, et 26
+  évaluations et 262 s sur Cs simple, contre 28 et 274 s. Chiffres transmis, pas remesurés ici.
+
+### Temps pris le même jour
+
+Dans le tableau, HomeoQN a été chronométré un autre jour que les autres solveurs, après un redémarrage du conteneur. La machine était alors
+plus lente : l'ancien code, relancé ce jour-là, prend le même temps que le nouveau. **Seul ce tableau permet de comparer les temps de
+HomeoQN et d'IPOPT** (deux essais en parallèle, `results/control_same_day/`) :
+
+| Instance | HomeoQN | HomeoQN-step | IPOPT L-BFGS | Ancien code (b0d1205), les deux versions |
+|---|---|---|---|---|
+| B2 pont | 55 s | 65 s | non relancé (limite) | 66 et 80 s |
+| Cs simple | 274 s | 258 s | 455 s | non relancé (limite) |
+| Cs encastrée | 803 s | 873 s | 690 s | non relancé (limite) |
+| D console | 77 s | 68 s | 14 s | 81 et 69 s |
+| D appuyé | 66 s | 60 s | 49 s | 67 et 65 s |
+
+Le ralentissement touche HomeoQN (30 à 60 %) plus qu'IPOPT (3 à 15 % environ) ; la raison n'est pas connue. Les temps d'un même code varient de
+20 % environ selon la charge (B2 pont).
 
 ### Où passe le temps d'IPOPT L-BFGS
 
@@ -358,16 +400,16 @@ Mêmes instances, départs, limites de temps (240 s à n = 100, 900 s à n = 1 0
 
 **n = 1 000** : voir la comparaison plus haut.
 
-- **Échecs** : C, dans les deux versions et aux deux tailles ; à n = 1 000 au niveau strict, B3 pont, manqué de peu (0,11 %), et
-  Cs, coupé par le temps dans les quatre essais. Aucune erreur.
+- **Échecs** : C, dans les deux versions et aux deux tailles ; à n = 1 000 au niveau strict, B3 pont, manqué de peu (0,11 %).
+  Avant 7c4aff7, aussi Cs, coupé par le temps dans les quatre essais. Aucune erreur.
 - **C** : les points sont admissibles, mais loin de la meilleure valeur. Repris par IPOPT, ceux de la plaque simple descendent
   encore de 4 à 7 % ; ceux de la plaque encastrée ne bougent presque pas (0,05 % au plus) : autres points KKT.
-- **Optimalité moins fine** : à n = 1 000, le résidu KKT ne passe sous 1e-4 que pour D appuyé et Cs simple ; il va jusqu'à 2e-3. HomeoQN
+- **Optimalité moins fine** : à n = 1 000, le résidu KKT ne passe sous 1e-4 que pour D appuyé et Cs ; il va jusqu'à 2e-3. HomeoQN
   s'arrête sur la baisse prévue du mérite (1e-7), pas sur ce résidu.
 - **La limite de pas n'apporte rien de net** : mêmes réussites à n = 1 000 ; sur B2 et B3 console elle demande 1,5 à 1,7 fois
   plus d'évaluations. Sur Cs, 13 réussites strictes contre 11, ce qui est peu avec des minima multiples.
 - **Coût** : peu de factorisations, beaucoup de seconds membres, car la ligne de chaque contrainte active est formée. MMA-KS reste
-  20 à 100 fois plus rapide à n = 1 000 sur B2 et B3, 3 à 5 fois sur C, 24 à 39 fois sur D, mais loin de l'optimum hors de D.
+  20 à 100 fois plus rapide à n = 1 000 sur B2 et B3, 3 à 5 fois sur C, 24 à 39 fois sur D (temps d'avant 7c4aff7), mais loin de l'optimum hors de D.
 - Avertissements de matrice singulière (scipy) sur Cs : trois à n = 100, deux à n = 1 000, sans arrêt de l'essai.
 - **Même réserve que pour les autres** : un seul départ à n = 1 000. Les problèmes n'ont pas été réglés pour
   HomeoQN, mais le solveur et le banc viennent du même projet : à dire dans toute publication.

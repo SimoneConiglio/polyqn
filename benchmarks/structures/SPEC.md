@@ -158,11 +158,16 @@ par ligne : elle est coupée, et remplacée par des variables et un objectif div
 
 Deux versions, sans modifier `research/` :
 
-- **HomeoQN** : `research/homeo_nl.py` tel que publié (b0d1205).
+- **HomeoQN** : `research/homeo_nl.py` tel que publié, avec `src/polyqn` de la branche. Essais à n = 100 et sur C : commit b0d1205. Essais
+  à n = 1 000 sur B2, B3, Cs et D : 7c4aff7, qui garde creuses les lignes peu remplies du QP. Cette correction du solveur, qui était gelé,
+  a été décidée après avoir vu les résultats de Cs, validation comprise ; les résultats d'avant sont dans `results/before_7c4aff7/`.
 - **HomeoQN-step** : le même, plus `homeo_max_step.patch`, appliqué à une copie temporaire au lancement. Changement de chaque
   variable limité, à chaque itération, à 0,2 fois sa plage. 0,2 vient du L-bracket et n'est pas réglé ici. Variable sans borne
   supérieure : borne de MMA-KS (dix fois le départ uniforme), pour ce calcul seulement. Un test vérifie que sans limite le
   résultat est identique au code publié, et que la limite est respectée.
+
+Chaque essai enregistre le commit du solveur (`solver_commit`) et le nombre de QP où la correction s'active (`qp_split`) ; le lanceur
+refuse un `polyqn` venu d'ailleurs que de `src/`.
 
 Interface sans matrice (`c`, `jvp`, `vjp`, `is_eq`), problème donné sans mise à l'échelle. Réglages fixés avant les essais :
 tol = 1e-7 (celui du L-bracket), ctol = 1e-6 (niveau strict), pas d'arrêt « stall », pas de limite d'évaluations. À la
