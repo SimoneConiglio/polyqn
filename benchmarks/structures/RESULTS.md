@@ -406,7 +406,16 @@ départs dont le verdict strict change :
 
 - Cinq changements de verdict strict, tous des pertes. Deux essais finissent à 2 % environ, trois
   s'arrêtent entre 0,13 et 0,27 %.
-- C'est trop peu pour dire si la correction choisit de moins bons minima ou si c'est la dispersion d'un problème à minima multiples : non tranché.
+- Ces cinq cas ne suffisent pas à séparer un effet de la correction de la dispersion d'un problème à minima multiples.
+- **Essai plus large, fait dans une autre session, transmis et pas remesuré ici** : 80 départs appariés sur Cs encastrée (même loi que les départs
+  aléatoires du banc, graines 1000 à 1079), HomeoQN publié, 7c4aff7 contre 9da28d8. Strict : 3 contre 3. Large : 16 contre 17. 20 départs
+  meilleurs, 18 moins bons ; écart moyen +0,05 point (erreur type 0,09). Pas d'effet systématique détecté : les pertes de la version publiée
+  s'expliquent par la dispersion. HomeoQN-step, qui perd quatre des cinq verdicts, n'a pas été testé.
+- **HomeoQN tombe plus souvent qu'IPOPT dans de moins bons minima sur cette plaque.** Même source : 63 % des 80 départs finissent à environ
+  5 à 7 % de la meilleure valeur. Mesuré ici sur dix départs : 4 essais de HomeoQN sur 10 au-delà de 5 %, aucun d'IPOPT L-BFGS, dont neuf
+  restent sous 0,27 %.
+- **La référence peut encore baisser** : même source, un point à f = 0,5901847 (violation au plus 1e-6), 0,04 % sous la référence actuelle de
+  0,590406. Résidu KKT non vérifié : il n'est pas utilisé. S'il l'était, les verdicts stricts de tous les solveurs seraient à recalculer.
 - D'après ce qui nous a été transmis, le choix de la correction s'est fait à n = 1 000 et sur le L-bracket, pas à n = 100.
 
 IPOPT L-BFGS aux options de n = 1 000 (`check_homeo.py ipopt S`, 240 s) : les 58 essais, C compris, s'arrêtent d'eux-mêmes, avec un
