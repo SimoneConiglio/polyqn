@@ -14,8 +14,8 @@
   "m": 9018,
   "linear": 0,
   "message": "converged (predicted decrease at round-off)",
-  "time": 90.34849814199998,
-  "cpu": 89.613559035,
+  "time": 122.12977610300004,
+  "cpu": 121.74303196299999,
   "counters": {
    "f": 37,
    "grad": 37,
@@ -30,6 +30,9 @@
   "iterations": [
    26
   ],
+  "solver_commit": "7c4aff7",
+  "qp": 78,
+  "qp_split": 0,
   "x": [
    0.30333014,
    0.12614065,
@@ -1049,8 +1052,8 @@
   "m": 9018,
   "linear": 0,
   "message": "converged (predicted decrease at round-off)",
-  "time": 110.191302915,
-  "cpu": 110.070971365,
+  "time": 153.75176490000013,
+  "cpu": 153.082071813,
   "counters": {
    "f": 40,
    "grad": 40,
@@ -1065,6 +1068,9 @@
   "iterations": [
    32
   ],
+  "solver_commit": "7c4aff7",
+  "qp": 105,
+  "qp_split": 0,
   "x": [
    0.30418204,
    0.12623426,
