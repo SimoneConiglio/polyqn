@@ -33,6 +33,7 @@ and, optionally, nonlinear constraints:
    installation
    quickstart
    theory
+   homeoqn_simple
    homeomorphism
    benchmarks
    structures

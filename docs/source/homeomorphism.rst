@@ -4,7 +4,8 @@ The weighted-centre homeomorphism (HomeoQN)
 This chapter gives a remapping of a polytope by simple bounds that is generic (it uses only the
 inequalities :math:`Ax \le b`, never the vertices), exact (every image point is feasible), and whose
 local minima are those of the original problem. It is the basis of the research solver HomeoQN
-(``research/homeo_qn.py``). Results are in :ref:`homeo-results`.
+(``research/homeo_qn.py``). Results are in :ref:`homeo-results`. For an introduction without proofs, with
+pictures from mechanics and a two-variable beam, see :doc:`homeoqn_simple` (in French).
 
 Setting
 -------
