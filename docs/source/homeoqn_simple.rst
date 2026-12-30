@@ -140,10 +140,41 @@ nonlinear, structures B2, B3, Cs, D, Dr (n ≈ 100, 2 starts)            733    
 - In the **nonlinear** version it is mostly a safety net: the design point always stays in the box. When the map does not bend
   the step, the new point is simply :math:`x + d`, or a shorter step in the same direction.
 
-The good results on structures therefore do not show that the map is useful. That would take a comparison with the
-same solver without it, which has not been done.
+**The same solver without the map.** We then removed the map and changed nothing else: the new point is :math:`x + d`, shortened
+if it would cross a wall. For the nonlinear version, the number of runs solved is:
 
-The word "homeomorphism" is also a little strong. It would mean "one set of weights for each point, and one point for each set". But with 5
+=======================================================================  =======  ===========  ===========
+test                                                                     runs     with map     without map
+=======================================================================  =======  ===========  ===========
+E1                                                                       150      150          150
+structures B2, B3, Cs, D, Dr (n ≈ 100), strict / loose                   82       52 / 74      52 / 75
+Cs plates, 40 more random starts on each of 4 plates, strict / loose     160      34 / 124     36 / 123
+CUTEst, linear constraints only (tolerance :math:`10^{-5}`)              128      120          121
+=======================================================================  =======  ===========  ===========
+
+(Strict and loose are defined in :doc:`structures`.) On E1 the number of evaluations is the same on all 150 runs. On the structures
+the total time is the same (308 s and 313 s), and so is the final objective, to 0.001 %, on 73 runs of 82. On the extra plate starts, 17 end
+better without the map and 18 worse. **The map makes no measurable difference in the nonlinear version**: the results on
+structures come from the SQP part.
+
+In the linear version the map does help. On the same 128 CUTEst problems:
+
+====================================================================  =========
+version                                                               solved
+====================================================================  =========
+linear, with the map                                                  120
+linear, without the map, step cut at the first wall                   101
+linear, without the map, the step calculation sees every wall         107
+nonlinear, without the map                                            121
+====================================================================  =========
+
+A stricter stopping test does not close this gap. But the map is not the only way to get this result: the nonlinear version
+without it solves as many problems, with about 9 % fewer evaluations.
+
+What remains specific to the map is on the side of the theory: every point is feasible, no false minimum is created, and the picture is simple.
+Not tested without the map: structures with n ≈ 1000, the L-bracket, and CUTEst with nonlinear constraints.
+
+The word "homeomorphism" is a little strong. It would mean "one set of weights for each point, and one point for each set". But with 5
 walls and 2 variables, several sets of forces balance at the same point, as in a **statically indeterminate** structure. A set of
 weights gives a single point, but a point corresponds to several sets of weights. This creates no false minimum: see corollary 5 of the
 theory.
